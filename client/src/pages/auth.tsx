@@ -106,7 +106,7 @@ export default function Auth({ onLogin }: { onLogin: () => void }) {
               Each company's data is kept separate. You only ever see your own company.
             </p>
             <p className="text-xs text-muted-foreground mt-2">
-              New to myCMMS? <a href="/#request-access" className="text-primary hover:underline font-medium">Request access</a>
+              New to myCMMS? <a href="/#waiting-list" className="text-primary hover:underline font-medium">Join the waiting list</a>
             </p>
           </CardFooter>
         </Card>

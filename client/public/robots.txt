@@ -1,0 +1,6 @@
+# myCMMS – https://mycmms.co.uk
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://mycmms.co.uk/sitemap.xml

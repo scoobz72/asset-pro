@@ -22,6 +22,7 @@ type CompanyRow = { id: number; name: string; status: string; createdAt: string;
 type AccessRequestRow = {
   id: number; name: string; company: string; email: string;
   phone: string | null; message: string | null; status: string; createdAt: string;
+  jobTitle: string | null; companySize: string | null; earlyAccess: boolean; updatesConsent: boolean;
 };
 
 const COMPANIES_KEY = "/api/platform/companies";
@@ -153,12 +154,12 @@ export default function Companies() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Inbox className="size-5" /> Access requests</CardTitle>
-          <CardDescription>Sent from the "Request access" form on the home page.</CardDescription>
+          <CardTitle className="flex items-center gap-2"><Inbox className="size-5" /> Waiting list</CardTitle>
+          <CardDescription>Sign-ups from the home page. Each one is also emailed to info@mycmms.co.uk.</CardDescription>
         </CardHeader>
         <CardContent>
           {openRequests.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No new requests.</p>
+            <p className="text-sm text-muted-foreground">No new sign-ups.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -174,9 +175,14 @@ export default function Companies() {
                 {openRequests.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="whitespace-nowrap">{format(new Date(r.createdAt), "d MMM yyyy")}</TableCell>
-                    <TableCell className="font-medium">{r.company}</TableCell>
+                    <TableCell>
+                      <div className="font-medium">{r.company}</div>
+                      {r.companySize && <div className="text-xs text-muted-foreground">{r.companySize} people</div>}
+                      {r.earlyAccess && <Badge variant="secondary" className="mt-1">Wants early access</Badge>}
+                    </TableCell>
                     <TableCell>
                       <div>{r.name}</div>
+                      {r.jobTitle && <div className="text-xs text-muted-foreground">{r.jobTitle}</div>}
                       <a className="text-xs text-primary hover:underline" href={`mailto:${r.email}`}>{r.email}</a>
                       {r.phone && <div className="text-xs text-muted-foreground">{r.phone}</div>}
                     </TableCell>

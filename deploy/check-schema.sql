@@ -36,3 +36,4 @@ SELECT id, user_id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, 
 SELECT notify_prefs FROM users LIMIT 0;
 SELECT company_id, kind, run_date, ran_at FROM notification_runs LIMIT 0;
 SELECT key, value, updated_at FROM app_settings LIMIT 0;
+SELECT job_title, company_size, early_access, updates_consent FROM access_requests LIMIT 0;

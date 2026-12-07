@@ -1,38 +1,115 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { LogoFull } from "@/components/Logo";
-import { ShieldCheck, Factory, CheckCircle2, ArrowRight, Send } from "lucide-react";
+import {
+  CalendarClock, Wrench, QrCode, Boxes, ShoppingCart, Smartphone, BarChart3, FileSpreadsheet,
+  CheckCircle2, ArrowRight, Send, ShieldCheck, Rocket,
+} from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 
+export const LAUNCH_YEAR = 2027;
+const PAGE_TITLE = "myCMMS – CMMS Software for Maintenance Teams | Join the 2027 Waiting List";
+
 const features = [
-  "Jobs, planned maintenance and templates",
-  "Assets, locations and audits",
-  "Inventory, suppliers and purchase orders",
-  "Role-based access for your team",
+  {
+    icon: CalendarClock,
+    title: "Planned preventive maintenance (PPM)",
+    text: "Build PPM templates with steps and sign-offs, schedule them against assets, and see everything due on one calendar.",
+  },
+  {
+    icon: Wrench,
+    title: "Breakdowns and work orders",
+    text: "Log breakdowns in seconds, assign engineers, record labour, notes and parts used, and close jobs with a full history.",
+  },
+  {
+    icon: QrCode,
+    title: "Asset register",
+    text: "Sites, areas, lines and assets with make, model, serial number and criticality. Scan an asset's QR label to see its history.",
+  },
+  {
+    icon: Boxes,
+    title: "Stores and spare parts",
+    text: "Store rooms and bin locations, minimum stock levels, FIFO stock valuation, stock takes and a full movement ledger.",
+  },
+  {
+    icon: ShoppingCart,
+    title: "Purchasing",
+    text: "Purchase orders with approval limits, goods receipt against PO lines, reorder suggestions and multi-currency suppliers.",
+  },
+  {
+    icon: Smartphone,
+    title: "Mobile app for engineers",
+    text: "Engineers see today's jobs, run job timers and scan assets from their phone, with notifications when work is assigned.",
+  },
+  {
+    icon: BarChart3,
+    title: "Reports and KPIs",
+    text: "MTBF, MTTR, engineer utilisation, job completion and stock value, worked out from your real maintenance records.",
+  },
+  {
+    icon: FileSpreadsheet,
+    title: "Excel import",
+    text: "Bring your existing assets, spares, suppliers and locations across from spreadsheets, checked row by row before import.",
+  },
 ];
 
-function RequestAccessForm() {
-  const [form, setForm] = useState({ name: "", company: "", email: "", phone: "", message: "", website: "" });
+export const faqs = [
+  {
+    q: "What is a CMMS?",
+    a: "A CMMS (computerised maintenance management system) is software that maintenance teams use to plan and record maintenance work, keep an asset register, manage spare parts and report on equipment performance.",
+  },
+  {
+    q: "When will myCMMS be available?",
+    a: `The full release is planned for ${LAUNCH_YEAR}. Join the waiting list to hear first, and tick the early access box if you would like to try it before then.`,
+  },
+  {
+    q: "Who is myCMMS for?",
+    a: "Maintenance and engineering teams in manufacturing, food production and other sites with equipment to look after, from a single site to multi-site operations.",
+  },
+  {
+    q: "Can I import my existing data?",
+    a: "Yes. Download the Excel template, fill in your sites, locations, assets, spares and suppliers, and upload it. Every row is checked before anything is saved.",
+  },
+  {
+    q: "Is my company's data kept separate?",
+    a: "Yes. Each company has its own workspace and can only ever see its own records. Your managers control who has access and what each person can do.",
+  },
+];
+
+const COMPANY_SIZES = ["1-10", "11-50", "51-250", "251-1000", "1000+"];
+
+function WaitlistForm() {
+  const [form, setForm] = useState({
+    name: "", jobTitle: "", company: "", companySize: "", email: "", phone: "", message: "", website: "",
+  });
+  const [earlyAccess, setEarlyAccess] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: keyof typeof form) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!consent) {
+      setError("Please tick the box to agree to us contacting you about the release.");
+      return;
+    }
     setState("sending");
     setError(null);
     try {
-      await apiRequest("POST", "/api/access-requests", form);
+      await apiRequest("POST", "/api/access-requests", { ...form, earlyAccess, updatesConsent: true });
       setState("sent");
     } catch (err) {
       const msg = err instanceof Error && err.message.startsWith("429")
-        ? "Too many requests from your connection. Please try again later."
+        ? "Too many sign-ups from your connection. Please try again later."
         : "Something went wrong. Please check the form and try again.";
       setError(msg);
       setState("error");
@@ -43,140 +120,211 @@ function RequestAccessForm() {
     return (
       <div className="text-center py-8" data-testid="text-request-sent">
         <CheckCircle2 className="size-10 text-green-500 mx-auto mb-3" />
-        <h3 className="text-xl font-semibold mb-1">Thanks, we've got your request</h3>
-        <p className="text-muted-foreground">We'll be in touch to set up your company's account.</p>
+        <h3 className="text-xl font-semibold mb-1">You're on the list</h3>
+        <p className="text-muted-foreground">
+          Thanks, {form.name.split(" ")[0] || "and welcome"}. We'll email you with news about myCMMS
+          {earlyAccess ? " and early access" : ""} ahead of the {LAUNCH_YEAR} release.
+        </p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4" aria-label="Join the waiting list">
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="ra-name">Your name</Label>
-          <Input id="ra-name" required maxLength={200} value={form.name} onChange={set("name")} />
+          <Label htmlFor="wl-name">Your name</Label>
+          <Input id="wl-name" required maxLength={200} autoComplete="name" value={form.name} onChange={set("name")} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ra-company">Company</Label>
-          <Input id="ra-company" required maxLength={200} value={form.company} onChange={set("company")} />
+          <Label htmlFor="wl-title">Job title (optional)</Label>
+          <Input id="wl-title" maxLength={200} autoComplete="organization-title" value={form.jobTitle} onChange={set("jobTitle")} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ra-email">Email</Label>
-          <Input id="ra-email" type="email" required maxLength={320} value={form.email} onChange={set("email")} />
+          <Label htmlFor="wl-company">Company</Label>
+          <Input id="wl-company" required maxLength={200} autoComplete="organization" value={form.company} onChange={set("company")} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ra-phone">Phone (optional)</Label>
-          <Input id="ra-phone" type="tel" maxLength={50} value={form.phone} onChange={set("phone")} />
+          <Label htmlFor="wl-size">Company size (optional)</Label>
+          <select
+            id="wl-size"
+            value={form.companySize}
+            onChange={set("companySize")}
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <option value="">Select…</option>
+            {COMPANY_SIZES.map((s) => <option key={s} value={s}>{s} people</option>)}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="wl-email">Work email</Label>
+          <Input id="wl-email" type="email" required maxLength={320} autoComplete="email" value={form.email} onChange={set("email")} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="wl-phone">Phone (optional)</Label>
+          <Input id="wl-phone" type="tel" maxLength={50} autoComplete="tel" value={form.phone} onChange={set("phone")} />
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="ra-message">What would you like to manage? (optional)</Label>
-        <Textarea id="ra-message" rows={4} maxLength={2000} value={form.message} onChange={set("message")} />
+        <Label htmlFor="wl-message">What would you most like a CMMS to do for you? (optional)</Label>
+        <Textarea id="wl-message" rows={3} maxLength={2000} value={form.message} onChange={set("message")} />
       </div>
+
+      <div className="flex items-start gap-3">
+        <Checkbox id="wl-early" checked={earlyAccess} onCheckedChange={(v) => setEarlyAccess(v === true)} />
+        <Label htmlFor="wl-early" className="font-normal leading-snug">
+          I'd like early access to try myCMMS before the full release.
+        </Label>
+      </div>
+      <div className="flex items-start gap-3">
+        <Checkbox id="wl-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
+        <Label htmlFor="wl-consent" className="font-normal leading-snug">
+          I agree to myCMMS emailing me about the release. You can ask us to remove you at any time.
+          See our <a href="/privacy" className="text-primary hover:underline">privacy notice</a>.
+        </Label>
+      </div>
+
       {/* Honeypot for bots: hidden from people and screen readers */}
       <div className="hidden" aria-hidden="true">
-        <label htmlFor="ra-website">Website</label>
-        <input id="ra-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
+        <label htmlFor="wl-website">Website</label>
+        <input id="wl-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
       </div>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-      <Button type="submit" className="w-full gap-2" disabled={state === "sending"} data-testid="button-request-access">
-        <Send className="size-4" /> {state === "sending" ? "Sending..." : "Request access"}
+      <Button type="submit" className="w-full gap-2" disabled={state === "sending"} data-testid="button-join-waitlist">
+        <Send className="size-4" /> {state === "sending" ? "Joining..." : "Join the waiting list"}
       </Button>
     </form>
   );
 }
 
 export default function Landing() {
+  useEffect(() => {
+    document.title = PAGE_TITLE;
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="px-6 lg:px-14 h-20 flex items-center justify-between border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
         <a href="/" className="flex items-center" aria-label="myCMMS home">
           <LogoFull className="text-2xl md:text-3xl" />
         </a>
-        <nav className="hidden md:flex gap-6 text-sm font-medium text-muted-foreground">
+        <nav className="hidden md:flex gap-6 text-sm font-medium text-muted-foreground" aria-label="Main">
           <a href="#features" className="hover:text-foreground transition-colors">Features</a>
-          <a href="#request-access" className="hover:text-foreground transition-colors">Request access</a>
+          <a href="#faq" className="hover:text-foreground transition-colors">FAQ</a>
+          <a href="#waiting-list" className="hover:text-foreground transition-colors">Waiting list</a>
         </nav>
         <div className="flex items-center gap-4">
           <Link href="/login">
-            <Button className="font-medium">Sign In</Button>
+            <Button variant="outline" className="font-medium">Sign in</Button>
           </Link>
         </div>
       </header>
 
       <main className="flex-1">
-        <section className="py-20 lg:py-32 px-6 lg:px-14 relative overflow-hidden flex flex-col items-center text-center">
+        <section className="py-20 lg:py-28 px-6 lg:px-14 relative overflow-hidden flex flex-col items-center text-center">
           <div className="absolute inset-0 bg-grid-slate-900/[0.04] bg-[bottom_1px_center] dark:bg-grid-slate-400/[0.05] dark:bg-bottom" />
           <div className="absolute left-0 right-0 top-1/4 -z-10 m-auto h-[400px] w-[600px] rounded-full bg-primary/20 opacity-30 blur-[120px]" />
 
-          <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold mb-6 bg-primary/10 text-primary border border-primary/20">
-            CMMS for maintenance teams
+          <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold mb-6 bg-primary/10 text-primary border border-primary/20">
+            <Rocket className="size-3.5" /> Full release {LAUNCH_YEAR} · Join the waiting list
           </span>
-          <h1 className="text-5xl lg:text-7xl font-extrabold tracking-tight max-w-4xl leading-tight mb-6">
-            Industrial Maintenance, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-blue-600">Perfectly Engineered.</span>
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight max-w-4xl leading-tight mb-6">
+            CMMS software for{" "}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-blue-600">maintenance teams</span>
           </h1>
-          <p className="text-xl text-muted-foreground max-w-2xl mb-10 leading-relaxed">
-            Manage jobs, assets, inventory and suppliers in one place. Every company gets its own
-            secure workspace, and your team signs in at one address.
+          <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mb-10 leading-relaxed">
+            myCMMS brings planned maintenance, breakdowns, your asset register, spare parts and
+            purchasing into one system, with a mobile app for engineers. Built by a CMMS manager for
+            the shop floor.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full justify-center max-w-md">
-            <a href="#request-access" className="w-full">
+            <a href="#waiting-list" className="w-full">
               <Button size="lg" className="w-full h-14 text-base gap-2">
-                Request access <ArrowRight className="size-4" />
+                Join the waiting list <ArrowRight className="size-4" />
               </Button>
             </a>
-            <Link href="/login" className="w-full">
+            <a href="#features" className="w-full">
               <Button size="lg" variant="outline" className="w-full h-14 text-base bg-background">
-                Sign In
+                See the features
               </Button>
-            </Link>
+            </a>
           </div>
         </section>
 
-        <section id="features" className="py-16 px-6 lg:px-14 bg-muted/30 border-y">
-          <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-12 items-center">
-            <div>
-              <div className="size-12 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 flex items-center justify-center mb-6">
-                <ShieldCheck className="size-6" />
-              </div>
-              <h2 className="text-3xl font-bold tracking-tight mb-4">Your company's own workspace</h2>
-              <p className="text-muted-foreground text-lg mb-6 leading-relaxed">
-                Your assets, jobs, stock and people are kept completely separate from every other
-                company. Your managers control who has access and what they can do.
+        <section id="features" className="py-16 px-6 lg:px-14 bg-muted/30 border-y scroll-mt-20">
+          <div className="max-w-6xl mx-auto">
+            <div className="text-center max-w-2xl mx-auto mb-12">
+              <h2 className="text-3xl font-bold tracking-tight mb-3">Everything your maintenance department runs on</h2>
+              <p className="text-muted-foreground text-lg">
+                One place for the work, the assets, the stores and the numbers, instead of spreadsheets,
+                whiteboards and paper job cards.
               </p>
-              <ul className="space-y-3">
-                {features.map((feature) => (
-                  <li key={feature} className="flex items-center gap-3 font-medium">
-                    <CheckCircle2 className="size-5 text-green-500" /> {feature}
-                  </li>
-                ))}
-              </ul>
             </div>
-            <div className="relative">
-              <div className="absolute inset-0 bg-gradient-to-tr from-blue-500/10 to-primary/10 rounded-2xl blur-2xl" />
-              <Card className="relative bg-background/80 backdrop-blur border-border/50 shadow-2xl overflow-hidden">
-                <CardContent className="p-8 flex flex-col items-center justify-center min-h-[300px] text-center">
-                  <Factory className="size-16 text-primary mb-4" />
-                  <h3 className="text-2xl font-bold mb-2">Built for the shop floor</h3>
-                  <p className="text-muted-foreground">Breakdowns, planned maintenance, stock takes and audits, all in one system.</p>
-                </CardContent>
-              </Card>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {features.map(({ icon: Icon, title, text }) => (
+                <Card key={title} className="bg-background">
+                  <CardContent className="p-6">
+                    <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+                      <Icon className="size-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="font-semibold mb-2">{title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed">{text}</p>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           </div>
         </section>
 
-        <section id="request-access" className="py-16 px-6 lg:px-14 scroll-mt-20">
+        <section className="py-16 px-6 lg:px-14">
+          <div className="max-w-4xl mx-auto grid md:grid-cols-[auto,1fr] gap-8 items-start">
+            <div className="size-12 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 flex items-center justify-center">
+              <ShieldCheck className="size-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight mb-3">Your company's own secure workspace</h2>
+              <p className="text-muted-foreground leading-relaxed">
+                Each company's assets, jobs, stock and people are kept completely separate. Your team
+                signs in at one address, and your managers decide who has access and what they can do,
+                from technicians and leads to approvers with purchase order limits.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="waiting-list" className="py-16 px-6 lg:px-14 bg-muted/30 border-y scroll-mt-20">
           <div className="max-w-2xl mx-auto">
             <Card className="shadow-lg">
               <CardHeader>
-                <CardTitle className="text-2xl">Request access</CardTitle>
-                <CardDescription>Tell us about your company and we'll set up your workspace.</CardDescription>
+                <CardTitle className="text-2xl">
+                  <h2>Join the waiting list</h2>
+                </CardTitle>
+                <CardDescription>
+                  myCMMS launches in full in {LAUNCH_YEAR}. Sign up to hear first, and tick early access
+                  if you'd like to try it sooner.
+                </CardDescription>
               </CardHeader>
               <CardContent>
-                <RequestAccessForm />
+                <WaitlistForm />
               </CardContent>
             </Card>
+          </div>
+        </section>
+
+        <section id="faq" className="py-16 px-6 lg:px-14 scroll-mt-20">
+          <div className="max-w-3xl mx-auto">
+            <h2 className="text-3xl font-bold tracking-tight mb-8 text-center">Frequently asked questions</h2>
+            <div className="space-y-3">
+              {faqs.map(({ q, a }) => (
+                <details key={q} className="group rounded-lg border bg-card p-4 open:shadow-sm">
+                  <summary className="cursor-pointer list-none font-semibold flex justify-between items-center gap-4">
+                    <h3 className="text-base">{q}</h3>
+                    <span className="text-muted-foreground transition-transform group-open:rotate-45 text-xl leading-none" aria-hidden="true">+</span>
+                  </summary>
+                  <p className="mt-3 text-muted-foreground leading-relaxed">{a}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
       </main>
@@ -185,6 +333,11 @@ export default function Landing() {
         <div className="flex flex-col items-center gap-3">
           <LogoFull className="text-xl" />
           <p className="tracking-[0.3em] text-xs font-semibold uppercase">Maintenance · Assets · PPM</p>
+          <nav className="flex gap-4" aria-label="Footer">
+            <a href="/privacy" className="hover:text-foreground">Privacy</a>
+            <a href="mailto:info@mycmms.co.uk" className="hover:text-foreground">info@mycmms.co.uk</a>
+            <Link href="/login" className="hover:text-foreground">Sign in</Link>
+          </nav>
           <p>© {new Date().getFullYear()} myCMMS.co.uk</p>
         </div>
       </footer>

@@ -91,6 +91,30 @@ sudo certbot --nginx -d mycmms.co.uk -d www.mycmms.co.uk
 
 Sign in and check it works, then stop the Replit deployment.
 
+## Email (waiting list notifications)
+
+Waiting-list sign-ups from the home page are saved (Companies page) and emailed to
+`NOTIFY_EMAIL` through Resend:
+
+1. In Resend, add the domain `mycmms.co.uk` and copy the DNS records it shows (SPF, DKIM,
+   and the MX/TXT for the `send` subdomain) into IONOS DNS. Wait until Resend shows
+   **Verified**.
+2. Create an API key with sending access, then in `~/assetpro/.env` set `RESEND_API_KEY`,
+   `MAIL_FROM` and `NOTIFY_EMAIL` (see `deploy/env.example`), and run
+   `pm2 restart assetpro --update-env`.
+3. Make sure the `info@mycmms.co.uk` mailbox (or a forward) exists at IONOS.
+
+If an email can't be sent, the sign-up is still saved and the reason is in
+`pm2 logs assetpro`.
+
+## Search engines
+
+- `client/public/robots.txt` and `client/public/sitemap.xml` list the public pages; add new
+  public pages to the sitemap and to `PUBLIC_PAGES` in `server/static.ts`. Every other path
+  is served with `X-Robots-Tag: noindex`.
+- Compression for all sites: `sudo cp deploy/nginx-gzip.conf /etc/nginx/conf.d/gzip.conf &&
+  sudo nginx -t && sudo systemctl reload nginx`.
+
 ## Companies and users
 
 - **You (platform admin):** Companies page → New company creates the company and its first

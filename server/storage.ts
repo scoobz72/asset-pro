@@ -35,6 +35,13 @@ export interface DashboardSummary {
   topBreakdownAssets: { assetId: string; name: string; breakdowns: number }[];
 }
 
+export type NewAccessRequest = {
+  name: string; company: string; email: string;
+  phone?: string | null; message?: string | null;
+  jobTitle?: string | null; companySize?: string | null;
+  earlyAccess?: boolean; updatesConsent?: boolean;
+};
+
 export interface IStorage {
   getUsers(companyId: number): Promise<PublicUser[]>;
   getUser(id: number): Promise<PublicUser | undefined>;
@@ -117,7 +124,7 @@ export interface IStorage {
   createCompanyWithManager(input: { name: string; managerName: string; managerEmail: string; managerPassword: string }): Promise<{ company: Company; manager: PublicUser }>;
   updateCompany(id: number, data: Partial<Pick<Company, "name" | "status">>): Promise<Company | undefined>;
   listAccessRequests(): Promise<AccessRequest[]>;
-  createAccessRequest(data: { name: string; company: string; email: string; phone?: string | null; message?: string | null }): Promise<AccessRequest>;
+  createAccessRequest(data: NewAccessRequest): Promise<AccessRequest>;
   updateAccessRequest(id: number, status: string): Promise<AccessRequest | undefined>;
 }
 
@@ -517,13 +524,17 @@ export class DatabaseStorage implements IStorage {
   async listAccessRequests(): Promise<AccessRequest[]> {
     return db.select().from(accessRequests).orderBy(desc(accessRequests.createdAt));
   }
-  async createAccessRequest(data: { name: string; company: string; email: string; phone?: string | null; message?: string | null }): Promise<AccessRequest> {
+  async createAccessRequest(data: NewAccessRequest): Promise<AccessRequest> {
     const [r] = await db.insert(accessRequests).values({
       name: data.name,
       company: data.company,
       email: data.email,
       phone: data.phone || null,
       message: data.message || null,
+      jobTitle: data.jobTitle || null,
+      companySize: data.companySize || null,
+      earlyAccess: data.earlyAccess ?? false,
+      updatesConsent: data.updatesConsent ?? false,
     }).returning();
     return r;
   }

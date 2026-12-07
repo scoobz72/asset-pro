@@ -22,7 +22,11 @@ export const companies = pgTable("companies", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** Submitted from the public "Request access" form; reviewed by the platform admin. */
+/**
+ * Submitted from the public waiting-list form on the home page (previously "Request
+ * access"); reviewed by the platform admin on the Companies page and emailed to
+ * NOTIFY_EMAIL. early_access = they would like to try it before the full release.
+ */
 export const accessRequests = pgTable("access_requests", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   name: text("name").notNull(),
@@ -30,6 +34,10 @@ export const accessRequests = pgTable("access_requests", {
   email: text("email").notNull(),
   phone: text("phone"),
   message: text("message"),
+  jobTitle: text("job_title"),
+  companySize: text("company_size"),
+  earlyAccess: boolean("early_access").notNull().default(false),
+  updatesConsent: boolean("updates_consent").notNull().default(false),
   status: text("status").notNull().default("New"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -774,12 +782,18 @@ export const updateCompanySchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   status: z.enum(COMPANY_STATUSES).optional(),
 });
+export const COMPANY_SIZES = ["1-10", "11-50", "51-250", "251-1000", "1000+"] as const;
 export const accessRequestInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
   company: z.string().trim().min(1).max(200),
   email: z.string().trim().toLowerCase().email().max(320),
   phone: z.string().trim().max(50).optional().or(z.literal("")),
   message: z.string().trim().max(2000).optional().or(z.literal("")),
+  jobTitle: z.string().trim().max(200).optional().or(z.literal("")),
+  companySize: z.enum(COMPANY_SIZES).optional().or(z.literal("")),
+  earlyAccess: z.boolean().optional().default(false),
+  /** Must be ticked: agreeing to be contacted about the 2027 release. */
+  updatesConsent: z.literal(true),
   /** Honeypot: real users never fill this in. */
   website: z.string().max(0).optional().or(z.literal("")),
 });

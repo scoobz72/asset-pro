@@ -3,34 +3,36 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useCurrentUser } from "@/hooks/use-auth";
 import NotFound from "@/pages/not-found";
-import Dashboard from "@/pages/dashboard";
-import Jobs from "@/pages/jobs";
-import JobPage from "@/pages/job";
-import Templates from "@/pages/templates";
-import Assets from "@/pages/assets";
-import Audits from "@/pages/audits";
-import Inventory from "@/pages/inventory";
-import Suppliers from "@/pages/suppliers";
-import Transactions from "@/pages/transactions";
-import PurchaseOrders from "@/pages/purchase-orders";
-import PurchaseOrderPage from "@/pages/purchase-order";
-import PurchaseOrderPrint from "@/pages/purchase-order-print";
-import Calendar from "@/pages/calendar";
-import Team from "@/pages/team";
-import Reports from "@/pages/reports";
-import Locations from "@/pages/locations";
-import RequestPortal from "@/pages/request-portal";
 import Auth from "@/pages/auth";
-import Settings from "@/pages/settings";
-import StockTake from "@/pages/stock-take";
 import Landing from "@/pages/landing";
-import Companies from "@/pages/companies";
+import Privacy from "@/pages/privacy";
 import { PLATFORM_ADMIN_ROLE } from "@/hooks/use-auth";
-import MobileApp from "@/mobile/MobileApp";
 import { MobileBanner } from "@/components/MobileBanner";
+// Signed-in pages load on demand, so the public home page stays small and fast.
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const Jobs = lazy(() => import("@/pages/jobs"));
+const JobPage = lazy(() => import("@/pages/job"));
+const Templates = lazy(() => import("@/pages/templates"));
+const Assets = lazy(() => import("@/pages/assets"));
+const Audits = lazy(() => import("@/pages/audits"));
+const Inventory = lazy(() => import("@/pages/inventory"));
+const Suppliers = lazy(() => import("@/pages/suppliers"));
+const Transactions = lazy(() => import("@/pages/transactions"));
+const PurchaseOrders = lazy(() => import("@/pages/purchase-orders"));
+const PurchaseOrderPage = lazy(() => import("@/pages/purchase-order"));
+const PurchaseOrderPrint = lazy(() => import("@/pages/purchase-order-print"));
+const Calendar = lazy(() => import("@/pages/calendar"));
+const Team = lazy(() => import("@/pages/team"));
+const Reports = lazy(() => import("@/pages/reports"));
+const Locations = lazy(() => import("@/pages/locations"));
+const RequestPortal = lazy(() => import("@/pages/request-portal"));
+const Settings = lazy(() => import("@/pages/settings"));
+const StockTake = lazy(() => import("@/pages/stock-take"));
+const Companies = lazy(() => import("@/pages/companies"));
+const MobileApp = lazy(() => import("@/mobile/MobileApp"));
 
 function Router({ defaultLandingPage, setDefaultLandingPage, isPlatformAdmin }: any) {
   return (
@@ -77,9 +79,19 @@ function AppContent() {
     setLocation(isMobileApp ? location : defaultLandingPage);
   };
 
+  // Public page, shown the same whether or not someone is signed in.
+  if (location === "/privacy") return <Privacy />;
+
+  const loading = (
+    <div className="min-h-screen flex items-center justify-center text-muted-foreground">
+      Loading...
+    </div>
+  );
+
   return (
     <TooltipProvider>
         <Toaster />
+        <Suspense fallback={loading}>
         {authLoading ? (
           <div className="min-h-screen flex items-center justify-center text-muted-foreground">
             Loading...
@@ -116,6 +128,7 @@ function AppContent() {
             />
           </>
         )}
+        </Suspense>
     </TooltipProvider>
   );
 }

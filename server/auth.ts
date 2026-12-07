@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { db, pool } from "./db";
 import { storage } from "./storage";
 import { hashPassword, verifyPassword } from "./password";
+import { notifyWaitlistSignup } from "./email";
 import { users, companies, loginSchema, accessRequestInputSchema, PRIVILEGED_ROLES, ADMIN_ROLES, PLATFORM_ADMIN_ROLE, type PublicUser } from "@shared/schema";
 
 declare global {
@@ -226,7 +227,7 @@ export async function setupAuth(app: Express) {
     }
   });
 
-  // Public "Request access" form on the landing page.
+  // Public waiting-list form on the landing page (saved, then emailed to NOTIFY_EMAIL).
   app.post("/api/access-requests", async (req, res, next) => {
     try {
       if (!allowAccessRequest(req.ip ?? "unknown")) {
@@ -237,8 +238,10 @@ export async function setupAuth(app: Express) {
         return res.status(400).json({ message: "Please check the form and try again." });
       }
       const { website: _honeypot, ...data } = parsed.data;
-      await storage.createAccessRequest(data);
+      const saved = await storage.createAccessRequest(data);
       res.status(201).json({ ok: true });
+      // Email after responding, so a slow or failed send never affects the visitor.
+      void notifyWaitlistSignup(saved);
     } catch (e) {
       next(e);
     }
