@@ -8,7 +8,6 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import NotFound from "@/pages/not-found";
 import Auth from "@/pages/auth";
 import Landing from "@/pages/landing";
-import Privacy from "@/pages/privacy";
 import { PLATFORM_ADMIN_ROLE } from "@/hooks/use-auth";
 import { MobileBanner } from "@/components/MobileBanner";
 // Signed-in pages load on demand, so the public home page stays small and fast.
@@ -78,9 +77,6 @@ function AppContent() {
     // Signing in from the phone app (or a QR label link) returns to where you were.
     setLocation(isMobileApp ? location : defaultLandingPage);
   };
-
-  // Public page, shown the same whether or not someone is signed in.
-  if (location === "/privacy") return <Privacy />;
 
   const loading = (
     <div className="min-h-screen flex items-center justify-center text-muted-foreground">

@@ -180,7 +180,7 @@ function WaitlistForm() {
         <Checkbox id="wl-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
         <Label htmlFor="wl-consent" className="font-normal leading-snug">
           I agree to myCMMS emailing me about the release. You can ask us to remove you at any time.
-          See our <a href="/privacy" className="text-primary hover:underline">privacy notice</a>.
+          See our <a href="https://jhapphub.com/privacy" className="text-primary hover:underline" target="_blank" rel="noopener">privacy policy</a>.
         </Label>
       </div>
 
@@ -332,7 +332,7 @@ export default function Landing() {
           <LogoFull className="text-xl" />
           <p className="tracking-[0.3em] text-xs font-semibold uppercase">Maintenance · Assets · PPM</p>
           <nav className="flex gap-4" aria-label="Footer">
-            <a href="/privacy" className="hover:text-foreground">Privacy</a>
+            <a href="https://jhapphub.com/privacy" className="hover:text-foreground">Privacy</a>
             <a href="mailto:info@mycmms.co.uk" className="hover:text-foreground">info@mycmms.co.uk</a>
             <Link href="/login" className="hover:text-foreground">Sign in</Link>
           </nav>

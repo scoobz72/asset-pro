@@ -110,7 +110,8 @@ If an email can't be sent, the sign-up is still saved and the reason is in
 ## Search engines
 
 - `client/public/robots.txt` and `client/public/sitemap.xml` list the public pages; add new
-  public pages to the sitemap and to `PUBLIC_PAGES` in `server/static.ts`. Every other path
+  public pages to the sitemap and to `PUBLIC_PAGES` in `server/static.ts`. `/privacy` redirects
+  to the shared JHAPPHUB policy at https://jhapphub.com/privacy. Every other path
   is served with `X-Robots-Tag: noindex`.
 - Compression for all sites: `sudo cp deploy/nginx-gzip.conf /etc/nginx/conf.d/gzip.conf &&
   sudo nginx -t && sudo systemctl reload nginx`.

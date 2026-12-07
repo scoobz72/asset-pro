@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 
 /** Pages that search engines may index (keep in step with client/public/sitemap.xml). */
-const PUBLIC_PAGES = new Set(["/", "/privacy"]);
+const PUBLIC_PAGES = new Set(["/"]);
 
 export function serveStatic(app: Express) {
   const distPath = path.resolve(__dirname, "public");
@@ -12,6 +12,9 @@ export function serveStatic(app: Express) {
       `Could not find the build directory: ${distPath}, make sure to build the client first`,
     );
   }
+
+  // One privacy policy for all JHAPPHUB apps, hosted on jhapphub.com.
+  app.get("/privacy", (_req, res) => res.redirect(301, "https://jhapphub.com/privacy"));
 
   app.use(express.static(distPath));
 
