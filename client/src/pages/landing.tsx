@@ -214,9 +214,9 @@ export default function Landing() {
           <a href="#waiting-list" className="hover:text-foreground transition-colors">Waiting list</a>
         </nav>
         <div className="flex items-center gap-4">
-          <Link href="/login">
-            <Button variant="outline" className="font-medium">Sign in</Button>
-          </Link>
+          <Button asChild variant="outline" className="font-medium">
+            <Link href="/login">Sign in</Link>
+          </Button>
         </div>
       </header>
 
@@ -238,16 +238,14 @@ export default function Landing() {
             the shop floor.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full justify-center max-w-md">
-            <a href="#waiting-list" className="w-full">
-              <Button size="lg" className="w-full h-14 text-base gap-2">
+            <Button asChild size="lg" className="w-full h-14 text-base gap-2">
+              <a href="#waiting-list" data-testid="link-join-waitlist">
                 Join the waiting list <ArrowRight className="size-4" />
-              </Button>
-            </a>
-            <a href="#features" className="w-full">
-              <Button size="lg" variant="outline" className="w-full h-14 text-base bg-background">
-                See the features
-              </Button>
-            </a>
+              </a>
+            </Button>
+            <Button asChild size="lg" variant="outline" className="w-full h-14 text-base bg-background">
+              <a href="#features" data-testid="link-see-features">See the features</a>
+            </Button>
           </div>
         </section>
 

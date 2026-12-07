@@ -304,9 +304,9 @@ export default function Dashboard() {
                 <AlertOctagon className="size-4 mr-2 text-destructive" />
                 Critical Asset Alerts
               </CardTitle>
-              <Link href="/assets">
-                <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground">View all</Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground">
+                <Link href="/assets">View all</Link>
+              </Button>
             </CardHeader>
             <CardContent className="pb-4">
               {assetsLoading ? (
@@ -356,9 +356,9 @@ export default function Dashboard() {
                 <Package className="size-4 mr-2 text-orange-500" />
                 Low Stock Alerts
               </CardTitle>
-              <Link href="/inventory">
-                <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground">View all</Button>
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground">
+                <Link href="/inventory">View all</Link>
+              </Button>
             </CardHeader>
             <CardContent className="pb-4">
               {inventoryLoading ? (

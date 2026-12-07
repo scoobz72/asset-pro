@@ -189,11 +189,11 @@ export default function StockTake() {
         </div>
         <div className="flex gap-2">
           {step === 1 && (
-            <Link href="/transactions">
-              <Button variant="outline" className="gap-2">
+            <Button asChild variant="outline" className="gap-2">
+              <Link href="/transactions">
                 <History className="size-4" /> View Activity Logs
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
           {step === 2 && (
             <>
