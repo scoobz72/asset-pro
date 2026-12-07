@@ -37,3 +37,4 @@ SELECT notify_prefs FROM users LIMIT 0;
 SELECT company_id, kind, run_date, ran_at FROM notification_runs LIMIT 0;
 SELECT key, value, updated_at FROM app_settings LIMIT 0;
 SELECT job_title, company_size, early_access, updates_consent FROM access_requests LIMIT 0;
+SELECT id, company_id, recipients, frequency, sections, created_by_id, created_by_name, created_at, last_sent_at, last_status FROM report_schedules LIMIT 0;

@@ -326,6 +326,32 @@ export const notificationRuns = pgTable("notification_runs", {
   ranAt: timestamp("ran_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ name: "notification_runs_pkey", columns: [t.companyId, t.kind, t.runDate] })]);
 
+/**
+ * Dashboard report emails. Sent at 08:00 UK time: daily, weekly (Mondays) or monthly
+ * (1st). The once-per-day claim uses notification_runs with kind "report:<id>".
+ */
+export const REPORT_FREQUENCIES = ["daily", "weekly", "monthly"] as const;
+export const REPORT_SECTIONS = ["kpis", "trends", "alerts"] as const;
+export const reportSchedules = pgTable("report_schedules", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  recipients: text("recipients").array().notNull(),
+  frequency: text("frequency").notNull(),
+  sections: text("sections").array().notNull(),
+  createdById: integer("created_by_id"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+  lastStatus: text("last_status"),
+}, (t) => [index("report_schedules_company_idx").on(t.companyId)]);
+
+export const reportScheduleInputSchema = z.object({
+  recipients: z.array(z.string().trim().toLowerCase().email().max(320)).min(1).max(10),
+  frequency: z.enum(REPORT_FREQUENCIES),
+  sections: z.array(z.enum(REPORT_SECTIONS)).min(1),
+});
+export type ReportSchedule = typeof reportSchedules.$inferSelect;
+
 /** Server-wide settings, such as the generated Web Push key pair. */
 export const appSettings = pgTable("app_settings", {
   key: text("key").primaryKey(),

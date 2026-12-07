@@ -15,7 +15,8 @@ import {
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
-import { jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema } from "@shared/schema";
+import { jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
+import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods,
@@ -372,6 +373,52 @@ export async function registerRoutes(
   // ===== DASHBOARD =====
   app.get("/api/dashboard/summary", async (req, res) => {
     res.json(await storage.getDashboardSummary(companyOf(req)));
+  });
+
+  // ===== SCHEDULED REPORT EMAILS (Managers/Admins, own company only) =====
+  const MAX_SCHEDULES_PER_COMPANY = 10;
+  app.get("/api/report-schedules", requirePrivileged, async (req, res) => {
+    res.json(await db.select().from(reportSchedulesTable)
+      .where(eq(reportSchedulesTable.companyId, companyOf(req)))
+      .orderBy(reportSchedulesTable.createdAt));
+  });
+  app.post("/api/report-schedules", requirePrivileged, async (req, res) => {
+    const data = parseBody(reportScheduleInputSchema, req, res);
+    if (!data) return;
+    const companyId = companyOf(req);
+    const existing = await db.select({ id: reportSchedulesTable.id }).from(reportSchedulesTable)
+      .where(eq(reportSchedulesTable.companyId, companyId));
+    if (existing.length >= MAX_SCHEDULES_PER_COMPANY) {
+      return res.status(400).json({ message: `A company can have up to ${MAX_SCHEDULES_PER_COMPANY} scheduled reports` });
+    }
+    const [created] = await db.insert(reportSchedulesTable).values({
+      companyId,
+      recipients: Array.from(new Set(data.recipients)),
+      frequency: data.frequency,
+      sections: Array.from(new Set(data.sections)),
+      createdById: req.user!.id,
+      createdByName: req.user!.name,
+    }).returning();
+    res.status(201).json(created);
+  });
+  app.delete("/api/report-schedules/:id", requirePrivileged, async (req, res) => {
+    const id = parseUserId(req, res);
+    if (id === undefined) return;
+    const deleted = await db.delete(reportSchedulesTable)
+      .where(and(eq(reportSchedulesTable.companyId, companyOf(req)), eq(reportSchedulesTable.id, id)))
+      .returning({ id: reportSchedulesTable.id });
+    if (!deleted.length) return res.status(404).json({ message: "Scheduled report not found" });
+    res.status(204).end();
+  });
+  // Sends the report straight away, so you can check what recipients will get.
+  app.post("/api/report-schedules/:id/send", requirePrivileged, async (req, res) => {
+    const id = parseUserId(req, res);
+    if (id === undefined) return;
+    const [schedule] = await db.select().from(reportSchedulesTable)
+      .where(and(eq(reportSchedulesTable.companyId, companyOf(req)), eq(reportSchedulesTable.id, id)));
+    if (!schedule) return res.status(404).json({ message: "Scheduled report not found" });
+    const result = await sendScheduledReport(schedule);
+    res.status(result.ok ? 200 : 502).json(result);
   });
 
   // ===== ASSETS =====
@@ -820,6 +867,7 @@ export async function registerRoutes(
     res.json(await sendStockSummary(companyOf(req)));
   });
   startNotificationScheduler();
+  startReportScheduler();
 
   // Unknown /api routes must not fall through to the SPA handler.
   app.use("/api", (_req, res) => {
