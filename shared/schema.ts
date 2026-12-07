@@ -824,7 +824,8 @@ export type Company = typeof companies.$inferSelect;
 export type AccessRequest = typeof accessRequests.$inferSelect;
 export type User = typeof users.$inferSelect;
 /** A user record that is safe to send to clients (never includes the password hash). */
-export type PublicUser = Omit<User, "password">;
+/** notify_prefs is read and written only through the notification settings routes. */
+export type PublicUser = Omit<User, "password" | "notifyPrefs">;
 /** What /api/auth/me returns. */
 export type SessionUser = PublicUser & { companyName: string };
 export type Site = typeof sites.$inferSelect;

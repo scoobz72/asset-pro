@@ -493,6 +493,7 @@ export class DatabaseStorage implements IStorage {
         id: companies.id,
         name: companies.name,
         status: companies.status,
+        homeCurrency: companies.homeCurrency,
         createdAt: companies.createdAt,
         userCount: count(users.id),
       })

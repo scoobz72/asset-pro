@@ -178,7 +178,7 @@ export default function Inventory() {
     .filter(i => {
       const bin = binsList.find(b => b.id === i.binId);
       const supplierNames = suppliersList.filter(s => s.id === i.primarySupplierId || s.id === i.secondarySupplierId).map(s => s.name);
-      return matchesSearch(searchQuery, i.id, i.name, i.category, i.manufacturerPartNo, i.binId, bin?.name, supplierNames);
+      return matchesSearch(searchQuery, i.id, i.name, i.category, i.manufacturerPartNo, i.binId, bin?.description, supplierNames);
     });
 
   const totalItems = inventoryItems.reduce((acc, item) => acc + item.stock, 0);

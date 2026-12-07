@@ -79,7 +79,7 @@ export default function Transactions() {
     const q = searchTerm.trim().toLowerCase();
     const types = FILTERS[filter].types;
     return transactions
-      .filter((t) => !types || types.includes(t.type))
+      .filter((t) => !types || (types as readonly string[]).includes(t.type))
       .filter((t) => matchesSearch(q, t.partName, t.partId, t.reference, t.jobId, t.assetId, t.id, t.userId, t.type, t.poId))
       .sort((a, b) => (when(b)?.getTime() ?? 0) - (when(a)?.getTime() ?? 0));
   }, [transactions, searchTerm, filter]);

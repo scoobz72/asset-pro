@@ -1,5 +1,5 @@
 import Layout from "@/components/Layout";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -221,7 +221,7 @@ export default function PurchaseOrderPage() {
   const nothingReceived = po.lines.every((l) => l.quantityReceived === 0);
   const foreign = po.currency !== HOME_CURRENCY;
 
-  const buttons: { key: string; show: boolean; node: JSX.Element }[] = [
+  const buttons: { key: string; show: boolean; node: ReactElement }[] = [
     { key: "edit", show: canManage && ["Draft", "Rejected"].includes(po.status), node: <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-2 size-4" />Edit</Button> },
     { key: "submit", show: canManage && ["Draft", "Rejected"].includes(po.status), node: <Button onClick={() => setAction("submit")} data-testid="button-po-submit"><Send className="mr-2 size-4" />Submit for approval</Button> },
     { key: "withdraw", show: canManage && po.status === "Pending Approval", node: <Button variant="outline" onClick={() => setAction("withdraw")}><Undo2 className="mr-2 size-4" />Withdraw</Button> },
