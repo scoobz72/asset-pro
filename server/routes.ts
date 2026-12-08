@@ -567,6 +567,8 @@ export async function registerRoutes(
         const [created] = await tx.insert(jobsTable).values({
           ...data, id, companyId,
           ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs, description: data.description || tpl.description } : { templateId: null }),
+          // PM jobs are named after their template.
+          ...(tpl && (data.type ?? "Breakdown") === "Planned" ? { title: tpl.templateName.slice(0, 200) } : {}),
           status: tpl && (tpl.checklist.some((s) => s.required) || tpl.signOffs.length) && data.status === "Completed" ? "Open" : data.status,
           completedAt: data.status === "Completed" && !(tpl && (tpl.checklist.some((s) => s.required) || tpl.signOffs.length)) ? new Date() : null,
         }).returning();

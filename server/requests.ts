@@ -87,7 +87,7 @@ export async function convertRequest(companyId: number, id: string, input: z.inf
       ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs, description: tpl.description } : {}),
       companyId,
       id: jobId,
-      title: (input.title ?? request.title).slice(0, 200),
+      title: (tpl && input.type === "Planned" ? tpl.templateName : input.title ?? request.title).slice(0, 200),
       assetId: request.assetId ?? null,
       type: input.type,
       priority: input.priority ?? URGENCY_PRIORITY[request.urgency] ?? "Medium",

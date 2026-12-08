@@ -92,6 +92,8 @@ export function setJobTemplate(companyId: number, jobId: string, templateId: str
     const [updated] = await tx.update(jobs).set({
       templateId: fields.templateId, templateName: fields.templateName, checklist: fields.checklist, signOffs: fields.signOffs,
       description: job.description || fields.description || null,
+      // PM jobs are named after their template.
+      ...(job.type === "Planned" && fields.templateName ? { title: fields.templateName.slice(0, 200) } : {}),
     }).where(and(eq(jobs.companyId, companyId), eq(jobs.id, jobId))).returning();
     return updated;
   });

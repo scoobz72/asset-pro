@@ -2,7 +2,7 @@ import Layout from "@/components/Layout";
 import { matchesSearch, useSearchParam } from "@/lib/search";
 import { Link } from "wouter";
 import { useState } from "react";
-import { useJobs, useUsers, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
+import { useJobs, useUsers, useTemplates, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { AssetPicker } from "@/components/AssetPicker";
 import { TemplatePicker, typeShort } from "@/components/JobTemplates";
 import { JOB_TYPES, JOB_TYPE_LABELS } from "@shared/constants";
@@ -103,15 +103,20 @@ export default function Jobs() {
   });
 
   const [missing, setMissing] = useState<string[]>([]);
+  const { data: templatesData } = useTemplates();
+  const isPm = newType === "Planned";
+  // PM jobs are named after their template.
+  const pmTitle = isPm ? ((templatesData as any[]) ?? []).find((t) => t.id === newTemplateId)?.name ?? "" : "";
+  const jobTitle = isPm ? pmTitle : newTitle.trim();
   const handleCreate = () => {
     const gaps = [
-      !newTitle.trim() && "title", !newAssetId && "asset", !newType && "type",
+      !isPm && !newTitle.trim() && "title", !newAssetId && "asset", !newType && "type",
       !newTemplateId && "template", !newPriority && "priority", !newAssigneeId && "assignee",
     ].filter(Boolean) as string[];
     setMissing(gaps);
     if (gaps.length) return;
     createJob.mutate({
-      title: newTitle.trim(),
+      title: jobTitle,
       assetId: newAssetId,
       type: newType,
       templateId: newTemplateId,
@@ -243,13 +248,15 @@ export default function Jobs() {
                   <Label htmlFor="title">Title *</Label>
                   <Input
                     id="title"
-                    placeholder="e.g. Fix hydraulic leak"
-                    className={cn(missing.includes("title") && "border-destructive")}
-                    value={newTitle}
+                    placeholder={isPm ? "Taken from the PM template" : "e.g. Fix hydraulic leak"}
+                    className={cn(missing.includes("title") && "border-destructive", isPm && "bg-muted")}
+                    value={isPm ? pmTitle : newTitle}
+                    readOnly={isPm}
                     maxLength={200}
                     onChange={(e) => setNewTitle(e.target.value)}
                     data-testid="input-job-title"
                   />
+                  {isPm && <p className="text-xs text-muted-foreground">PM jobs use the template name as the title.</p>}
                 </div>
                 <div className="grid gap-1.5">
                   <Label>Asset *</Label>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMaintenanceRequests, useAssets, useJobs, useUsers } from "@/hooks/use-data";
 import { AssetPicker } from "@/components/AssetPicker";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +56,7 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
   const [assigneeId, setAssigneeId] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const { data: allTemplates = [] } = useQuery<{ id: string; name: string }[]>({ queryKey: ["/api/templates"] });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -69,6 +70,8 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
   }, [request]);
 
   if (!request) return null;
+  // PM jobs are named after their template.
+  const pmName: string | null = type === "Planned" && templateId ? (allTemplates.find((t) => t.id === templateId)?.name ?? null) : null;
   const convert = async () => {
     setBusy(true);
     try {
@@ -97,7 +100,9 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
         <div className="space-y-4">
           <div className="space-y-2">
             <Label>Job title</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} data-testid="input-convert-title" />
+            <Input value={pmName ?? title} readOnly={pmName !== null} className={cn(pmName !== null && "bg-muted")}
+              onChange={(e) => setTitle(e.target.value)} maxLength={200} data-testid="input-convert-title" />
+            {pmName !== null && <p className="text-xs text-muted-foreground">PM jobs use the template name as the title.</p>}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

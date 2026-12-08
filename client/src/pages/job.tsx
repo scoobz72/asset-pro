@@ -251,6 +251,9 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
   const [raising, setRaising] = useState<Note | null>(null);
   const [form, setForm] = useState({ title: "", type: "Planned", templateId: "", priority: "Medium", assigneeId: "", dueDate: "" });
   const { busy, run } = useAction();
+  const { data: allTemplates = [] } = useQuery<{ id: string; name: string }[]>({ queryKey: ["/api/templates"] });
+  // PM jobs are named after their template.
+  const pmName: string | null = form.type === "Planned" && form.templateId ? (allTemplates.find((t) => t.id === form.templateId)?.name ?? null) : null;
 
   const add = async () => {
     const ok = await run(() => apiRequest("POST", `/api/jobs/${encodeURIComponent(job.id)}/notes`, { kind, text: text.trim() }),
@@ -311,7 +314,10 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
             <DialogDescription>A new job on the same asset, linked to {job.id}.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1"><Label>Title</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={200} /></div>
+            <div className="space-y-1"><Label>Title</Label>
+              <Input value={pmName ?? form.title} readOnly={pmName !== null} className={cn(pmName !== null && "bg-muted")} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={200} />
+              {pmName !== null && <p className="text-xs text-muted-foreground">PM jobs use the template name as the title.</p>}
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Type</Label>
                 <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v, templateId: "" })}><SelectTrigger><SelectValue /></SelectTrigger>
@@ -333,7 +339,7 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRaising(null)}>Cancel</Button>
-            <Button onClick={raise} disabled={busy || !form.title.trim()}>Raise job</Button>
+            <Button onClick={raise} disabled={busy || (!form.title.trim() && pmName === null)}>Raise job</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

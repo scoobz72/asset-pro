@@ -164,7 +164,7 @@ export async function createFollowUpJob(companyId: number, jobId: string, noteId
     const [job] = await tx.insert(jobs).values({
       companyId, id,
       ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs } : {}),
-      title: (input.title ?? note.text).slice(0, 200),
+      title: (tpl && input.type === "Planned" ? tpl.templateName : input.title ?? note.text).slice(0, 200),
       description: `Follow-up from ${jobId}: ${note.text}${tpl?.description ? `\n\n${tpl.description}` : ""}`,
       assetId: source.assetId, type: input.type, priority: input.priority, status: "Open",
       assigneeId: input.assigneeId ?? null, dueDate: input.dueDate ?? null,
