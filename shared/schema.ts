@@ -247,6 +247,9 @@ export const templates = pgTable("templates", {
   id: text("id").notNull(),
   name: text("name").notNull(),
   type: text("type").notNull().default("Planned"),
+  /** Only for assets in this category (and sub-category, if set). Null: any asset. */
+  assetCategory: text("asset_category"),
+  assetSubCategory: text("asset_sub_category"),
   description: text("description"),
   steps: jsonb("steps").notNull().default(sql`'[]'::jsonb`),
   signOffs: text("sign_offs").array().notNull().default(sql`'{}'::text[]`),
@@ -760,6 +763,8 @@ const templateStepSchema = z.object({
 });
 export const insertTemplateSchema = createInsertSchema(templates, {
   type: () => z.enum(JOB_TYPES),
+  assetCategory: () => z.string().trim().max(200).transform((v) => v || null).optional().nullable(),
+  assetSubCategory: () => z.string().trim().max(200).transform((v) => v || null).optional().nullable(),
   steps: () => z.array(templateStepSchema).max(200),
   signOffs: () => z.array(z.string().trim().min(1).max(100)).max(20),
 }).omit({ companyId: true });

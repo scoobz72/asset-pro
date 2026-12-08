@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { storage } from "./storage";
 import { submitRequest, convertRequest, rejectRequest, RequestError } from "./requests";
-import { templateFields, completionProblem, setJobTemplate, setChecklistStep, setSignOff } from "./jobs/checklist";
+import { templateFields, completionProblem, setJobTemplate, setChecklistStep, setSignOff, categoryProblem, assetCategoryOf } from "./jobs/checklist";
 import { nextNumber } from "./numbering";
 import { calendarItems } from "./calendar";
 import { getJobDetail, addLabour, deleteLabour, addNote, createFollowUpJob, JobError } from "./jobs/records";
@@ -16,7 +16,7 @@ import {
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
-import { jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
+import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
@@ -562,7 +562,7 @@ export async function registerRoutes(
     try {
       job = await db.transaction(async (tx) => {
         // A template must match the job type (PM template for PM jobs, and so on).
-        const tpl = data.templateId ? await templateFields(tx, companyId, data.templateId, data.type ?? "Breakdown") : null;
+        const tpl = data.templateId ? await templateFields(tx, companyId, data.templateId, data.type ?? "Breakdown", data.assetId) : null;
         const id = data.id ?? await nextNumber(tx, "jobs", "JOB", companyId);
         const [created] = await tx.insert(jobsTable).values({
           ...data, id, companyId,
@@ -600,7 +600,7 @@ export async function registerRoutes(
     const data = parseUpdate(updateJobSchema, req, res);
     if (!data) return;
     const companyId = companyOf(req);
-    const needBefore = data.assigneeId !== undefined || data.status === "Completed" || data.type !== undefined;
+    const needBefore = data.assigneeId !== undefined || data.status === "Completed" || data.type !== undefined || data.assetId !== undefined;
     const before = needBefore ? await storage.getJob(companyId, String(req.params.id)) : undefined;
     if (before && data.status === "Completed" && before.status !== "Completed") {
       const problem = completionProblem(before);
@@ -608,6 +608,13 @@ export async function registerRoutes(
     }
     if (before && data.type && data.type !== before.type && before.templateId) {
       return res.status(409).json({ message: `This job uses the ${before.templateName ?? before.templateId} template. Remove or change the template before changing the job type.` });
+    }
+    // A PM template for one asset category stays with assets of that category.
+    if (before && data.assetId !== undefined && data.assetId !== before.assetId && before.templateId) {
+      const [tpl] = await db.select().from(templatesTable)
+        .where(and(eq(templatesTable.companyId, companyId), eq(templatesTable.id, before.templateId)));
+      const problem = tpl ? categoryProblem(tpl, await assetCategoryOf(db, companyId, data.assetId)) : null;
+      if (problem) return res.status(409).json({ message: `${problem} Change the template on the job first.` });
     }
     // The template is changed through PUT /api/jobs/:id/template.
     delete (data as { templateId?: unknown }).templateId;
@@ -629,16 +636,22 @@ export async function registerRoutes(
     const data = await storage.getTemplates(companyOf(req));
     res.json(data);
   });
-  app.post("/api/templates", async (req, res) => {
+  // Only PM templates are tied to an asset category; breakdown and WR templates suit any asset.
+  const pmOnlyCategory = <T extends { type?: string | null; assetCategory?: string | null; assetSubCategory?: string | null }>(data: T): T => {
+    if (data.type && data.type !== "Planned") return { ...data, assetCategory: null, assetSubCategory: null };
+    if (data.assetCategory === null) return { ...data, assetSubCategory: null };
+    return data;
+  };
+    app.post("/api/templates", async (req, res) => {
     const data = parseBody(insertTemplateSchema, req, res);
     if (!data) return;
-    const tpl = await storage.createTemplate(companyOf(req), data);
+    const tpl = await storage.createTemplate(companyOf(req), pmOnlyCategory(data));
     res.status(201).json(tpl);
   });
   app.patch("/api/templates/:id", async (req, res) => {
     const data = parseUpdate(updateTemplateSchema, req, res);
     if (!data) return;
-    const tpl = await storage.updateTemplate(companyOf(req), String(req.params.id), data);
+    const tpl = await storage.updateTemplate(companyOf(req), String(req.params.id), pmOnlyCategory(data));
     if (!tpl) return res.status(404).json({ message: "Template not found" });
     res.json(tpl);
   });

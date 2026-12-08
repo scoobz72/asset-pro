@@ -5,7 +5,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import { db } from "../db";
-import { jobs, templates, TRIAGE_ROLES, type ChecklistStep, type JobSignOff } from "@shared/schema";
+import { jobs, templates, assets, TRIAGE_ROLES, type ChecklistStep, type JobSignOff } from "@shared/schema";
 import { JOB_TYPE_SHORT } from "@shared/constants";
 import { JobError, type JobActor } from "./records";
 
@@ -13,14 +13,43 @@ type Q = typeof db | any;
 const isLead = (role: string) => (TRIAGE_ROLES as readonly string[]).includes(role);
 const typeLabel = (t: string | null | undefined) => JOB_TYPE_SHORT[(t ?? "Breakdown") as keyof typeof JOB_TYPE_SHORT] ?? t ?? "Breakdown";
 
-/** The fields to set on a job for a template, checking the template is for that job type. */
-export async function templateFields(q: Q, companyId: number, templateId: string, jobType: string | null | undefined) {
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+
+/** Why a PM template can't be used on this asset (wrong category), or null. Only PM templates are limited by category. */
+export function categoryProblem(
+  tpl: { name: string; type: string; assetCategory: string | null; assetSubCategory: string | null },
+  asset: { id: string; category: string | null; subCategory: string | null } | null,
+): string | null {
+  if (tpl.type !== "Planned" || !tpl.assetCategory) return null;
+  const want = [tpl.assetCategory, tpl.assetSubCategory].filter(Boolean).join(" › ");
+  if (!asset) return `${tpl.name} is for ${want} assets. Choose the asset first.`;
+  if (!same(asset.category, tpl.assetCategory) || (tpl.assetSubCategory && !same(asset.subCategory, tpl.assetSubCategory))) {
+    const has = [asset.category, asset.subCategory].filter(Boolean).join(" › ") || "no category";
+    return `${tpl.name} is only for ${want} assets; ${asset.id} is ${has}. Choose a template for this asset's category.`;
+  }
+  return null;
+}
+
+export async function assetCategoryOf(q: Q, companyId: number, assetId: string | null | undefined) {
+  if (!assetId) return null;
+  const [a] = await q.select({ id: assets.id, category: assets.category, subCategory: assets.subCategory }).from(assets)
+    .where(and(eq(assets.companyId, companyId), eq(assets.id, assetId)));
+  return a ?? null;
+}
+
+/**
+ * The fields to set on a job for a template, checking the template is for that job type
+ * and, if it has an asset category, for that asset's category.
+ */
+export async function templateFields(q: Q, companyId: number, templateId: string, jobType: string | null | undefined, assetId?: string | null) {
   const [tpl] = await q.select().from(templates).where(and(eq(templates.companyId, companyId), eq(templates.id, templateId)));
   if (!tpl) throw new JobError(`Template ${templateId} not found`, 404);
   const type = jobType ?? "Breakdown";
   if (tpl.type !== type) {
     throw new JobError(`${tpl.name} is a ${typeLabel(tpl.type)} template; this is a ${typeLabel(type)} job. Choose a ${typeLabel(type)} template.`);
   }
+  const problem = categoryProblem(tpl, await assetCategoryOf(q, companyId, assetId));
+  if (problem) throw new JobError(problem);
   const steps = Array.isArray(tpl.steps) ? (tpl.steps as { id?: number; text?: string; required?: boolean }[]) : [];
   const checklist: ChecklistStep[] = steps
     .filter((s) => typeof s?.text === "string" && s.text.trim())
@@ -58,7 +87,7 @@ export function setJobTemplate(companyId: number, jobId: string, templateId: str
       throw new JobError("Checklist steps are already ticked. Only a Lead, Manager or Admin can change the template now.", 403);
     }
     const fields = templateId
-      ? await templateFields(tx, companyId, templateId, job.type)
+      ? await templateFields(tx, companyId, templateId, job.type, job.assetId)
       : { templateId: null, templateName: null, checklist: [], signOffs: [], description: null };
     const [updated] = await tx.update(jobs).set({
       templateId: fields.templateId, templateName: fields.templateName, checklist: fields.checklist, signOffs: fields.signOffs,

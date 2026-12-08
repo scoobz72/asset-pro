@@ -159,7 +159,7 @@ export async function createFollowUpJob(companyId: number, jobId: string, noteId
     if (!note) throw new JobError("Follow-up not found", 404);
     if (note.kind !== "Follow-up") throw new JobError("Only follow-up recommendations can become jobs.");
     if (note.followUpJobId) throw new JobError(`This follow-up is already job ${note.followUpJobId}.`, 409);
-    const tpl = input.templateId ? await templateFields(tx, companyId, input.templateId, input.type) : null;
+    const tpl = input.templateId ? await templateFields(tx, companyId, input.templateId, input.type, source.assetId) : null;
     const id = await nextNumber(tx, "jobs", "JOB", companyId);
     const [job] = await tx.insert(jobs).values({
       companyId, id,

@@ -1,6 +1,6 @@
 import Layout from "@/components/Layout";
 import { matchesSearch } from "@/lib/search";
-import { useTemplates, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
+import { useAssets, useTemplates, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,19 @@ export default function Templates() {
   const [formName, setFormName] = useState("");
   const [formType, setFormType] = useState("Planned");
   const [formDescription, setFormDescription] = useState("");
+  const [formCategory, setFormCategory] = useState("");
+  const [formSubCategory, setFormSubCategory] = useState("");
+  const { data: assetsData } = useAssets();
+  const assetList = (assetsData as any[]) || [];
+  const uniq = (xs: (string | null | undefined)[]) =>
+    Array.from(new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const assetCategories = uniq(assetList.map((a) => a.category));
+  const assetSubCategories = uniq(assetList
+    .filter((a) => !formCategory.trim() || (a.category ?? "").trim().toLowerCase() === formCategory.trim().toLowerCase())
+    .map((a) => a.subCategory));
+  const categoryPayload = () => formType === "Planned" && formCategory.trim()
+    ? { assetCategory: formCategory.trim(), assetSubCategory: formSubCategory.trim() || null }
+    : { assetCategory: null, assetSubCategory: null };
   const [formSteps, setFormSteps] = useState([
     { id: 1, text: "", required: true },
     { id: 2, text: "", required: true },
@@ -48,6 +61,8 @@ export default function Templates() {
     setFormName("");
     setFormType("Planned");
     setFormDescription("");
+    setFormCategory("");
+    setFormSubCategory("");
     setFormSteps([
       { id: 1, text: "", required: true },
       { id: 2, text: "", required: true },
@@ -63,6 +78,8 @@ export default function Templates() {
     setFormName(template.name);
     setFormType(template.type);
     setFormDescription(template.description || "");
+    setFormCategory(template.assetCategory || "");
+    setFormSubCategory(template.assetSubCategory || "");
     setFormSteps(Array.isArray(template.steps) ? template.steps : []);
     setFormSignOffs(Array.isArray(template.signOffs) ? template.signOffs : []);
     setEditOpen(true);
@@ -75,7 +92,7 @@ export default function Templates() {
   const handleCreate = () => {
     const id = `TPL-${String(Date.now()).slice(-4)}`;
     createTemplate.mutate(
-      { id, name: formName, type: formType, description: formDescription, steps: cleanSteps(), signOffs: formSignOffs },
+      { id, name: formName, type: formType, ...categoryPayload(), description: formDescription, steps: cleanSteps(), signOffs: formSignOffs },
       {
         onSuccess: () => {
           toast({ title: "Template created", description: `${formName} has been created.` });
@@ -92,7 +109,7 @@ export default function Templates() {
   const handleUpdate = () => {
     if (!editingTemplate) return;
     updateTemplate.mutate(
-      { id: editingTemplate.id, data: { name: formName, type: formType, description: formDescription, steps: cleanSteps(), signOffs: formSignOffs } },
+      { id: editingTemplate.id, data: { name: formName, type: formType, ...categoryPayload(), description: formDescription, steps: cleanSteps(), signOffs: formSignOffs } },
       {
         onSuccess: () => {
           toast({ title: "Template updated", description: `${formName} has been updated.` });
@@ -110,7 +127,7 @@ export default function Templates() {
   const handleDuplicate = (template: any) => {
     const id = `TPL-${String(Date.now()).slice(-4)}`;
     createTemplate.mutate(
-      { id, name: `${template.name} (Copy)`, type: template.type, description: template.description, steps: template.steps, signOffs: template.signOffs },
+      { id, name: `${template.name} (Copy)`, type: template.type, assetCategory: template.assetCategory ?? null, assetSubCategory: template.assetSubCategory ?? null, description: template.description, steps: template.steps, signOffs: template.signOffs },
       {
         onSuccess: () => {
           toast({ title: "Template duplicated", description: `Copy of ${template.name} created.` });
@@ -166,7 +183,7 @@ export default function Templates() {
 
   const filteredTemplates = (templates as any[]).filter((t: any) =>
     (typeFilter === "all" || t.type === typeFilter) &&
-    matchesSearch(searchQuery, t.id, t.name, t.type, JOB_TYPE_SHORT[t.type as keyof typeof JOB_TYPE_SHORT], t.description)
+    matchesSearch(searchQuery, t.id, t.name, t.type, JOB_TYPE_SHORT[t.type as keyof typeof JOB_TYPE_SHORT], t.assetCategory, t.assetSubCategory, t.description)
   );
 
   const renderFormFields = () => (
@@ -195,6 +212,29 @@ export default function Templates() {
           ))}
         </div>
       </div>
+
+      {formType === "Planned" && (
+        <div className="grid gap-2">
+          <Label>Asset category</Label>
+          <p className="text-xs text-muted-foreground -mt-1">
+            PM templates can be limited to one asset category, so they're only offered for those assets. Leave blank to use it on any asset.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input list="tpl-asset-categories" placeholder="Category, e.g. Conveyor" value={formCategory}
+              onChange={(e) => { setFormCategory(e.target.value); if (!e.target.value.trim()) setFormSubCategory(""); }} data-testid="input-template-category" />
+            <Input list="tpl-asset-subcategories" placeholder="Sub-category (optional)" value={formSubCategory} disabled={!formCategory.trim()}
+              onChange={(e) => setFormSubCategory(e.target.value)} data-testid="input-template-subcategory" />
+          </div>
+          <datalist id="tpl-asset-categories">{assetCategories.map((c) => <option key={c} value={c} />)}</datalist>
+          <datalist id="tpl-asset-subcategories">{assetSubCategories.map((c) => <option key={c} value={c} />)}</datalist>
+          {formCategory.trim() && (
+            <p className="text-xs text-muted-foreground">
+              {assetList.filter((a) => (a.category ?? "").trim().toLowerCase() === formCategory.trim().toLowerCase()
+                && (!formSubCategory.trim() || (a.subCategory ?? "").trim().toLowerCase() === formSubCategory.trim().toLowerCase())).length} asset(s) match.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor="desc">Description</Label>
@@ -412,12 +452,19 @@ export default function Templates() {
             <Card key={template.id} className="flex flex-col h-full hover:shadow-md transition-shadow" data-testid={`card-template-${template.id}`}>
               <CardHeader className="pb-3">
                 <div className="flex justify-between items-start">
+                  <div className="flex flex-wrap items-center gap-1 min-w-0">
                   <Badge variant={template.type === "Breakdown" ? "destructive" : "default"} className={cn(
                     template.type === "Breakdown" ? "bg-orange-500 hover:bg-orange-600"
                       : template.type === "Request" ? "bg-violet-500 hover:bg-violet-600" : "bg-blue-500 hover:bg-blue-600"
                   )} data-testid={`badge-type-${template.id}`}>
                     {JOB_TYPE_LABELS[template.type as keyof typeof JOB_TYPE_LABELS] ?? template.type}
                   </Badge>
+                  {template.type === "Planned" && (
+                    <Badge variant="outline" className="max-w-full truncate" title="Only offered for assets in this category">
+                      {template.assetCategory ? [template.assetCategory, template.assetSubCategory].filter(Boolean).join(" › ") : "Any asset"}
+                    </Badge>
+                  )}
+                  </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" className="-mt-2 -mr-2 h-8 w-8" data-testid={`button-menu-${template.id}`}>

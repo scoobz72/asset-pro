@@ -137,7 +137,7 @@ export function RequestsList() {
   const [converting, setConverting] = useState<Req | null>(null);
   const [rejecting, setRejecting] = useState<Req | null>(null);
   const [form, setForm] = useState({ type: "Request", templateId: "", priority: "Medium", assigneeId: "", dueDate: "", note: "" });
-  const { templates: typeTemplates } = useJobTemplates(form.type);
+  const { templates: typeTemplates } = useJobTemplates(form.type, converting?.assetId ?? null);
   const [reason, setReason] = useState("");
   const { busy, run } = useRun();
 

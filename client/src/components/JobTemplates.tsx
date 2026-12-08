@@ -3,7 +3,7 @@
  * (PM templates for PM jobs, breakdown for breakdowns, WR for work requests), and the
  * checklist card shows the steps and sign-offs the template put on the job.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardCheck, Loader2, PenLine } from "lucide-react";
@@ -17,26 +17,48 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { JOB_TYPE_SHORT } from "@shared/constants";
 
-export type Template = { id: string; name: string; type: string; description: string | null; steps: unknown; signOffs: string[] };
+export type Template = {
+  id: string; name: string; type: string; description: string | null; steps: unknown; signOffs: string[];
+  assetCategory: string | null; assetSubCategory: string | null;
+};
+type AssetCat = { id: string; category: string | null; subCategory: string | null };
+const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+/** PM templates with an asset category only suit assets in it; everything else suits any asset. */
+export function templateFitsAsset(t: Template, asset: AssetCat | null | undefined) {
+  if (t.type !== "Planned" || !t.assetCategory) return true;
+  if (!asset) return false;
+  return same(asset.category, t.assetCategory) && (!t.assetSubCategory || same(asset.subCategory, t.assetSubCategory));
+}
 export type ChecklistStep = { id: number; text: string; required: boolean; done: boolean; doneBy: string | null; doneAt: string | null };
 export type JobSignOff = { role: string; signedBy: string | null; signedAt: string | null };
 
 const NONE = "__none__";
 export const typeShort = (t: string | null | undefined) => JOB_TYPE_SHORT[(t ?? "Breakdown") as keyof typeof JOB_TYPE_SHORT] ?? t ?? "";
 
-export function useJobTemplates(jobType: string | null | undefined) {
+/** Templates for a job type; for PM, only those that suit the asset's category. */
+export function useJobTemplates(jobType: string | null | undefined, assetId?: string | null) {
   const { data = [], isLoading } = useQuery<Template[]>({ queryKey: ["/api/templates"] });
+  const { data: assets = [] } = useQuery<AssetCat[]>({ queryKey: ["/api/assets"] });
   const type = jobType || "Breakdown";
-  return { templates: data.filter((t) => t.type === type).sort((a, b) => a.name.localeCompare(b.name)), isLoading };
+  const asset = assetId ? assets.find((a) => a.id === assetId) : null;
+  const ofType = data.filter((t) => t.type === type);
+  const templates = ofType.filter((t) => templateFitsAsset(t, asset))
+    // Category-specific PM templates first, then general ones.
+    .sort((a, b) => Number(!!b.assetCategory) - Number(!!a.assetCategory) || a.name.localeCompare(b.name));
+  return { templates, hiddenForCategory: ofType.length - templates.length, asset, isLoading };
 }
 
 const stepCount = (t: Template) => (Array.isArray(t.steps) ? t.steps.length : 0);
 
 /** Template choice for a job of `jobType`. Empty string means no template. */
-export function TemplatePicker({ jobType, value, onChange, className, testId }: {
-  jobType: string | null | undefined; value: string; onChange: (id: string) => void; className?: string; testId?: string;
+export function TemplatePicker({ jobType, assetId, value, onChange, className, testId }: {
+  jobType: string | null | undefined; assetId?: string | null; value: string; onChange: (id: string) => void; className?: string; testId?: string;
 }) {
-  const { templates, isLoading } = useJobTemplates(jobType);
+  const { templates, hiddenForCategory, asset, isLoading } = useJobTemplates(jobType, assetId);
+  // Drop a choice that no longer suits (e.g. the asset changed to another category).
+  useEffect(() => {
+    if (value && !isLoading && !templates.some((t) => t.id === value)) onChange("");
+  }, [value, templates, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = typeShort(jobType || "Breakdown");
   return (
     <div className={cn("space-y-1", className)}>
@@ -45,12 +67,22 @@ export function TemplatePicker({ jobType, value, onChange, className, testId }: 
         <SelectContent>
           <SelectItem value={NONE}>No template</SelectItem>
           {templates.map((t) => (
-            <SelectItem key={t.id} value={t.id}>{t.name} · {stepCount(t)} step{stepCount(t) === 1 ? "" : "s"}</SelectItem>
+            <SelectItem key={t.id} value={t.id}>
+              {t.name}{t.type === "Planned" && t.assetCategory ? ` (${[t.assetCategory, t.assetSubCategory].filter(Boolean).join(" › ")})` : ""} · {stepCount(t)} step{stepCount(t) === 1 ? "" : "s"}
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>
       {!isLoading && templates.length === 0 && (
-        <p className="text-xs text-muted-foreground">No {label} templates yet. <Link href="/templates" className="underline">Create one</Link>.</p>
+        <p className="text-xs text-muted-foreground">
+          {hiddenForCategory > 0
+            ? (asset ? `No ${label} templates for ${[asset.category, asset.subCategory].filter(Boolean).join(" › ") || "assets with no category"}. ` : `Choose the asset to see its ${label} templates. `)
+            : `No ${label} templates yet. `}
+          <Link href="/templates" className="underline">Create one</Link>.
+        </p>
+      )}
+      {!isLoading && templates.length > 0 && jobType === "Planned" && !assetId && hiddenForCategory > 0 && (
+        <p className="text-xs text-muted-foreground">Choose the asset to see PM templates for its category.</p>
       )}
     </div>
   );
@@ -65,7 +97,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB"
 
 /** Checklist and sign-offs on the job page, with the template choice. */
 export function ChecklistCard({ job }: {
-  job: { id: string; type: string | null; status: string; templateId: string | null; templateName: string | null; checklist: ChecklistStep[]; signOffs: JobSignOff[] };
+  job: { id: string; type: string | null; assetId: string | null; status: string; templateId: string | null; templateName: string | null; checklist: ChecklistStep[]; signOffs: JobSignOff[] };
 }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -123,7 +155,7 @@ export function ChecklistCard({ job }: {
       <CardContent className="space-y-4">
         {choosing !== null && (
           <div className="flex flex-col sm:flex-row gap-2 sm:items-start rounded-md border p-3 bg-muted/30">
-            <TemplatePicker jobType={job.type} value={choosing} onChange={setChoosing} className="flex-1" testId="select-job-template" />
+            <TemplatePicker jobType={job.type} assetId={job.assetId} value={choosing} onChange={setChoosing} className="flex-1" testId="select-job-template" />
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => setChoosing(null)}>Cancel</Button>
               <Button size="sm" onClick={applyTemplate} disabled={busy === "template" || choosing === (job.templateId ?? "")}>

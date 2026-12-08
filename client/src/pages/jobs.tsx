@@ -272,7 +272,7 @@ export default function Jobs() {
                     <Label>{newType ? `${typeShort(newType)} template *` : "Template *"}</Label>
                     {newType ? (
                       <TemplatePicker className={cn(missing.includes("template") && "[&_button]:border-destructive")} jobType={newType}
-                        value={newTemplateId} onChange={setNewTemplateId} testId="select-job-template" />
+                        assetId={newAssetId || null} value={newTemplateId} onChange={setNewTemplateId} testId="select-job-template" />
                     ) : (
                       <p className="text-sm text-muted-foreground h-9 flex items-center">Choose the type first</p>
                     )}

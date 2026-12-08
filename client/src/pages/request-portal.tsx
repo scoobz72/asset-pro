@@ -109,7 +109,7 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
             </div>
             <div className="space-y-2 col-span-2">
               <Label>{typeShort(type)} template</Label>
-              <TemplatePicker jobType={type} value={templateId} onChange={setTemplateId} testId="select-convert-template" />
+              <TemplatePicker jobType={type} assetId={request.assetId ?? null} value={templateId} onChange={setTemplateId} testId="select-convert-template" />
             </div>
             <div className="space-y-2">
               <Label>Priority</Label>

@@ -62,9 +62,9 @@ async function lockRequest(tx: any, companyId: number, id: string) {
 }
 
 /** Template fields, with a template problem reported as a request error. */
-async function templateFieldsFor(tx: Parameters<typeof templateFields>[0], companyId: number, templateId: string, type: string) {
+async function templateFieldsFor(tx: Parameters<typeof templateFields>[0], companyId: number, templateId: string, type: string, assetId: string | null) {
   try {
-    return await templateFields(tx, companyId, templateId, type);
+    return await templateFields(tx, companyId, templateId, type, assetId);
   } catch (err) {
     if (err instanceof Error && "status" in err) throw new RequestError(err.message, (err as { status: number }).status);
     throw err;
@@ -81,7 +81,7 @@ export async function convertRequest(companyId: number, id: string, input: z.inf
       if (!u) throw new RequestError("Assignee not found", 404);
     }
     await checkAsset(tx, companyId, request.assetId);
-    const tpl = input.templateId ? await templateFieldsFor(tx, companyId, input.templateId, input.type) : null;
+    const tpl = input.templateId ? await templateFieldsFor(tx, companyId, input.templateId, input.type, request.assetId ?? null) : null;
     const jobId = await nextNumber(tx, "jobs", "JOB", companyId);
     const [job] = await tx.insert(jobs).values({
       ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs, description: tpl.description } : {}),

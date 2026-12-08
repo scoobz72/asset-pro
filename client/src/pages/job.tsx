@@ -318,7 +318,7 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
                   <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select>
               </div>
               <div className="space-y-1 col-span-2"><Label>{typeShort(form.type)} template</Label>
-                <TemplatePicker jobType={form.type} value={form.templateId} onChange={(v) => setForm({ ...form, templateId: v })} />
+                <TemplatePicker jobType={form.type} assetId={job.assetId} value={form.templateId} onChange={(v) => setForm({ ...form, templateId: v })} />
               </div>
               <div className="space-y-1"><Label>Priority</Label>
                 <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}><SelectTrigger><SelectValue /></SelectTrigger>
