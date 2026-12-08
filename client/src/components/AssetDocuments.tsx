@@ -35,7 +35,7 @@ export function formatBytes(n: number) {
 
 function messageOf(err: unknown, fallback: string) {
   const m = err instanceof Error ? err.message : "";
-  const json = /^\d+:\s*(\{.*\})$/s.exec(m)?.[1];
+  const json = /^\d+:\s*(\{[\s\S]*\})$/.exec(m)?.[1];
   try { return (json && JSON.parse(json).message) || fallback; } catch { return fallback; }
 }
 
