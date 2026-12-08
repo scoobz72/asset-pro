@@ -4,12 +4,14 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import { Button } from "@/components/ui/button";
 import { Printer } from "lucide-react";
 import { useJobs, useAssets, useDashboardSummary } from "@/hooks/use-data";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { BRAND_NAVY, BRAND_AMBER, LogoFull } from "@/components/Logo";
 import { usePrinting } from "@/hooks/use-printing";
 import { useCurrentUser } from "@/hooks/use-auth";
 import type { ReactElement } from "react";
 import { EngineeringKpis } from "@/components/EngineeringKpis";
+import { AssetReport } from "@/components/AssetReport";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Paper size for each chart when printing: half an A4 landscape page. */
 const PRINT_W = 470;
@@ -41,6 +43,14 @@ export default function Reports() {
   const summary = summaryData as Summary | undefined;
   const printing = usePrinting();
   const { data: me } = useCurrentUser();
+  const [tab, setTab] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "assets" ? "assets" : "overview");
+  const changeTab = (t: string) => {
+    setTab(t);
+    const u = new URL(window.location.href);
+    if (t === "assets") u.searchParams.set("tab", "assets"); else u.searchParams.delete("tab");
+    window.history.replaceState(null, "", u.toString());
+  };
 
   const jobList = (jobs as any[]) || [];
   const assetList = (assets as any[]) || [];
@@ -93,6 +103,15 @@ export default function Reports() {
         </Button>
       </div>
 
+      <Tabs value={tab} onValueChange={changeTab}>
+      <TabsList className="mb-6 print:hidden">
+        <TabsTrigger value="overview" data-testid="tab-reports-overview">Overview</TabsTrigger>
+        <TabsTrigger value="assets" data-testid="tab-reports-assets">Asset report</TabsTrigger>
+      </TabsList>
+      <TabsContent value="assets">
+        <AssetReport />
+      </TabsContent>
+      <TabsContent value="overview">
       <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2 print:gap-4">
         <Card className="print-avoid-break print:shadow-none">
           <CardHeader>
@@ -181,6 +200,8 @@ export default function Reports() {
       </div>
 
       <EngineeringKpis />
+      </TabsContent>
+      </Tabs>
     </Layout>
   );
 }

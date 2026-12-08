@@ -18,6 +18,7 @@ import { myDay, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lo
 import { jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
+import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods,
@@ -376,6 +377,20 @@ export async function registerRoutes(
     res.json(await storage.getDashboardSummary(companyOf(req)));
   });
 
+  // ===== ASSET REPORT: breakdowns, parts replaced, predictions =====
+  app.get("/api/reports/assets", async (req, res) => {
+    const q = req.query as Record<string, string | undefined>;
+    const blank = (v: string | undefined) => (v && v.trim() ? v.trim() : null);
+    const parsed = assetReportScopeSchema.safeParse({
+      siteId: blank(q.siteId), locationId: blank(q.locationId), category: blank(q.category),
+      subCategory: blank(q.subCategory), assetId: blank(q.assetId),
+      includeChildren: q.children !== "0",
+      months: q.months ? Number(q.months) : undefined,
+    });
+    if (!parsed.success) return res.status(400).json({ message: "Invalid report filters" });
+    res.json(await assetReport(companyOf(req), parsed.data, { showCost: isPrivileged(req.user) }));
+  });
+
   // ===== SCHEDULED REPORT EMAILS (Managers/Admins, own company only) =====
   const MAX_SCHEDULES_PER_COMPANY = 10;
   app.get("/api/report-schedules", requirePrivileged, async (req, res) => {
@@ -392,10 +407,15 @@ export async function registerRoutes(
     if (existing.length >= MAX_SCHEDULES_PER_COMPANY) {
       return res.status(400).json({ message: `A company can have up to ${MAX_SCHEDULES_PER_COMPANY} scheduled reports` });
     }
+    if (data.reportType === "asset" && !data.params) {
+      return res.status(400).json({ message: "Choose which assets the report covers" });
+    }
     const [created] = await db.insert(reportSchedulesTable).values({
       companyId,
       recipients: Array.from(new Set(data.recipients)),
       frequency: data.frequency,
+      reportType: data.reportType,
+      params: data.reportType === "asset" ? data.params : null,
       sections: Array.from(new Set(data.sections)),
       createdById: req.user!.id,
       createdByName: req.user!.name,

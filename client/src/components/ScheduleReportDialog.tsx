@@ -21,6 +21,30 @@ type Schedule = {
   createdByName: string | null;
   lastSentAt: string | null;
   lastStatus: string | null;
+  reportType?: string;
+  params?: { label?: string } | null;
+};
+
+type Section = { value: string; label: string };
+export const DASHBOARD_SECTIONS: Section[] = [
+  { value: "kpis", label: "Key performance indicators" },
+  { value: "trends", label: "Jobs opened and completed, last 7 days" },
+  { value: "alerts", label: "Critical alerts and low stock" },
+];
+export const ASSET_SECTIONS: Section[] = [
+  { value: "summary", label: "Summary (breakdowns, parts value, parts to order)" },
+  { value: "assets", label: "Breakdowns and predicted next breakdown" },
+  { value: "parts", label: "Parts replaced (value, how often, next due)" },
+  { value: "forecast", label: "Predicted part usage and Order now" },
+];
+
+type Props = {
+  reportType?: "dashboard" | "asset";
+  /** Filters for an asset report; label describes them in emails and the list. */
+  params?: Record<string, unknown> & { label?: string };
+  title?: string;
+  description?: string;
+  buttonLabel?: string;
 };
 
 const KEY = "/api/report-schedules";
@@ -29,18 +53,20 @@ const FREQUENCIES = [
   { value: "weekly", label: "Weekly (Monday 8:00 AM)" },
   { value: "monthly", label: "Monthly (1st of the month, 8:00 AM)" },
 ] as const;
-const SECTIONS = [
-  { value: "kpis", label: "Key performance indicators" },
-  { value: "trends", label: "Jobs opened and completed, last 7 days" },
-  { value: "alerts", label: "Critical alerts and low stock" },
-] as const;
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 function frequencyLabel(f: string) {
   return FREQUENCIES.find((x) => x.value === f)?.label ?? f;
 }
 
-export function ScheduleReportDialog() {
+export function ScheduleReportDialog({
+  reportType = "dashboard",
+  params,
+  title = "Schedule dashboard report",
+  description = "Email a summary of this dashboard automatically at 8:00 AM (UK time).",
+  buttonLabel = "Schedule Report",
+}: Props = {}) {
+  const SECTIONS = reportType === "asset" ? ASSET_SECTIONS : DASHBOARD_SECTIONS;
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [recipients, setRecipients] = useState("");
@@ -50,7 +76,8 @@ export function ScheduleReportDialog() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const { data: schedules = [] } = useQuery<Schedule[]>({ queryKey: [KEY], enabled: open });
+  const { data: allSchedules = [] } = useQuery<Schedule[]>({ queryKey: [KEY], enabled: open });
+  const schedules = allSchedules.filter((s) => (s.reportType ?? "dashboard") === reportType);
 
   useEffect(() => {
     if (open) {
@@ -59,7 +86,7 @@ export function ScheduleReportDialog() {
       setSections(SECTIONS.map((s) => s.value));
       setError(null);
     }
-  }, [open]);
+  }, [open, reportType]);
 
   const toggleSection = (value: string, on: boolean) =>
     setSections((cur) => (on ? Array.from(new Set([...cur, value])) : cur.filter((s) => s !== value)));
@@ -75,7 +102,7 @@ export function ScheduleReportDialog() {
     if (sections.length === 0) return setError("Pick at least one section.");
     setSaving(true);
     try {
-      await apiRequest("POST", KEY, { recipients: list, frequency, sections });
+      await apiRequest("POST", KEY, { recipients: list, frequency, sections, reportType, ...(reportType === "asset" ? { params: params ?? {} } : {}) });
       await queryClient.invalidateQueries({ queryKey: [KEY] });
       setRecipients("");
       toast({ title: "Report scheduled", description: `${frequencyLabel(frequency)} to ${list.length} recipient${list.length === 1 ? "" : "s"}. Use "Send now" to check it.` });
@@ -122,15 +149,13 @@ export function ScheduleReportDialog() {
       <DialogTrigger asChild>
         <Button variant="outline" className="gap-2" data-testid="button-schedule-report">
           <Mail className="size-4" />
-          Schedule Report
+          {buttonLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Schedule dashboard report</DialogTitle>
-          <DialogDescription>
-            Email a summary of this dashboard automatically at 8:00 AM (UK time).
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         {schedules.length > 0 && (
@@ -149,6 +174,7 @@ export function ScheduleReportDialog() {
                     </Button>
                   </div>
                 </div>
+                {s.params?.label && <div className="text-xs">{s.params.label}</div>}
                 <div className="text-muted-foreground break-all">{s.recipients.join(", ")}</div>
                 <div className="text-xs text-muted-foreground">
                   {s.lastStatus

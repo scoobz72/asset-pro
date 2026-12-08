@@ -365,12 +365,34 @@ export const notificationRuns = pgTable("notification_runs", {
  * (1st). The once-per-day claim uses notification_runs with kind "report:<id>".
  */
 export const REPORT_FREQUENCIES = ["daily", "weekly", "monthly"] as const;
+export const REPORT_TYPES = ["dashboard", "asset"] as const;
+/** Sections a dashboard report can include. */
 export const REPORT_SECTIONS = ["kpis", "trends", "alerts"] as const;
+/** Sections an asset report can include. */
+export const ASSET_REPORT_SECTIONS = ["summary", "assets", "parts", "forecast"] as const;
+export const ALL_REPORT_SECTIONS = [...REPORT_SECTIONS, ...ASSET_REPORT_SECTIONS] as const;
+
+/** Which assets an asset report covers, and over how many months. */
+export const assetReportScopeSchema = z.object({
+  siteId: z.string().max(100).optional().nullable(),
+  locationId: z.string().max(100).optional().nullable(),
+  category: z.string().max(200).optional().nullable(),
+  subCategory: z.string().max(200).optional().nullable(),
+  assetId: z.string().max(100).optional().nullable(),
+  includeChildren: z.boolean().optional().default(true),
+  months: z.number().int().min(1).max(60).optional().default(12),
+  /** Human description of the filters, e.g. "Line 3 · Conveyors", for emails and lists. */
+  label: z.string().max(300).optional(),
+});
+export type AssetReportScope = z.infer<typeof assetReportScopeSchema>;
 export const reportSchedules = pgTable("report_schedules", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   companyId: integer("company_id").notNull().references(() => companies.id),
   recipients: text("recipients").array().notNull(),
   frequency: text("frequency").notNull(),
+  reportType: text("report_type").notNull().default("dashboard"),
+  /** For asset reports: the AssetReportScope filters. */
+  params: jsonb("params"),
   sections: text("sections").array().notNull(),
   createdById: integer("created_by_id"),
   createdByName: text("created_by_name"),
@@ -382,7 +404,14 @@ export const reportSchedules = pgTable("report_schedules", {
 export const reportScheduleInputSchema = z.object({
   recipients: z.array(z.string().trim().toLowerCase().email().max(320)).min(1).max(10),
   frequency: z.enum(REPORT_FREQUENCIES),
-  sections: z.array(z.enum(REPORT_SECTIONS)).min(1),
+  reportType: z.enum(REPORT_TYPES).optional().default("dashboard"),
+  params: assetReportScopeSchema.optional(),
+  sections: z.array(z.enum(ALL_REPORT_SECTIONS)).min(1),
+}).superRefine((v, ctx) => {
+  const allowed: readonly string[] = v.reportType === "asset" ? ASSET_REPORT_SECTIONS : REPORT_SECTIONS;
+  if (v.sections.some((s) => !allowed.includes(s))) {
+    ctx.addIssue({ code: "custom", path: ["sections"], message: "Those sections don't belong to this report type" });
+  }
 });
 export type ReportSchedule = typeof reportSchedules.$inferSelect;
 

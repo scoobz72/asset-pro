@@ -10,6 +10,7 @@ import { db } from "../db";
 import { storage } from "../storage";
 import { escapeHtml, sendEmail } from "../email";
 import { stockSummary } from "../notify";
+import { buildAssetReportEmail } from "./assetReportEmail";
 import {
   assets, companies, notificationRuns, reportSchedules,
   type ReportSchedule,
@@ -126,7 +127,9 @@ export async function sendScheduledReport(schedule: ReportSchedule): Promise<{ o
     if (!process.env.RESEND_API_KEY) {
       status = "Not sent: email is not set up on the server (RESEND_API_KEY)";
     } else {
-      const report = await buildReport(schedule.companyId, schedule.sections, schedule.frequency);
+      const report = schedule.reportType === "asset"
+        ? await buildAssetReportEmail(schedule.companyId, schedule.params, schedule.sections, schedule.frequency)
+        : await buildReport(schedule.companyId, schedule.sections, schedule.frequency);
       let sent = 0;
       for (const to of schedule.recipients) {
         if (await sendEmail({ to, subject: report.subject, html: report.html, text: report.text })) sent++;
