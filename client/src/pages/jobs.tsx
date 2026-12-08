@@ -55,6 +55,10 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
+const FIELD_LABELS: Record<string, string> = {
+  title: "Title", asset: "Asset", type: "Type", template: "Template", priority: "Priority", assignee: "Assignee",
+};
+
 export default function Jobs() {
   const [searchTerm, setSearchTerm] = useSearchParam();
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -98,17 +102,20 @@ export default function Jobs() {
       job.type, job.priority, job.status, job.description);
   });
 
+  const [missing, setMissing] = useState<string[]>([]);
   const handleCreate = () => {
-    if (!newTitle.trim()) {
-      toast({ title: "Error", description: "Title is required", variant: "destructive" });
-      return;
-    }
+    const gaps = [
+      !newTitle.trim() && "title", !newAssetId && "asset", !newType && "type",
+      !newTemplateId && "template", !newPriority && "priority", !newAssigneeId && "assignee",
+    ].filter(Boolean) as string[];
+    setMissing(gaps);
+    if (gaps.length) return;
     createJob.mutate({
-      title: newTitle,
-      assetId: newAssetId || null,
-      type: newType || "Breakdown",
-      templateId: newTemplateId || null,
-      priority: newPriority || "Medium",
+      title: newTitle.trim(),
+      assetId: newAssetId,
+      type: newType,
+      templateId: newTemplateId,
+      priority: newPriority,
       status: "Open",
       assigneeId: newAssigneeId ? parseInt(newAssigneeId) : null,
       dueDate: new Date().toISOString(),
@@ -122,6 +129,7 @@ export default function Jobs() {
         setNewTemplateId("");
         setNewPriority("");
         setNewAssigneeId("");
+        setMissing([]);
       },
       onError: (err: any) => {
         toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -216,85 +224,98 @@ export default function Jobs() {
           <p className="text-muted-foreground mt-1">Manage maintenance tasks and work orders.</p>
         </div>
         <div className="flex gap-2">
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (o) setMissing([]); }}>
             <DialogTrigger asChild>
               <Button data-testid="button-create-job">
                 <Plus className="mr-2 size-4" />
                 Create Job
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="sm:max-w-[640px] max-h-[92vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Create New Job</DialogTitle>
                 <DialogDescription>
-                  Create a new maintenance ticket. Click save when you're done.
+                  Every field is required.
                 </DialogDescription>
               </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="title" className="text-right">Title</Label>
-                  <Input 
-                    id="title" 
-                    placeholder="Fix hydraulic leak" 
-                    className="col-span-3"
+              <div className="grid gap-4 py-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="title">Title *</Label>
+                  <Input
+                    id="title"
+                    placeholder="e.g. Fix hydraulic leak"
+                    className={cn(missing.includes("title") && "border-destructive")}
                     value={newTitle}
+                    maxLength={200}
                     onChange={(e) => setNewTitle(e.target.value)}
                     data-testid="input-job-title"
                   />
                 </div>
-                <div className="grid grid-cols-4 items-start gap-4">
-                  <Label className="text-right pt-2.5">Asset</Label>
-                  <div className="col-span-3">
-                    <AssetPicker value={newAssetId || null} onChange={(v) => setNewAssetId(v ?? "")} testId="select-job-asset" />
+                <div className="grid gap-1.5">
+                  <Label>Asset *</Label>
+                  <AssetPicker value={newAssetId || null} onChange={(v) => setNewAssetId(v ?? "")} allowNone={false}
+                    invalid={missing.includes("asset")} testId="select-job-asset" />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <Label>Type *</Label>
+                    <Select value={newType} onValueChange={(v) => { setNewType(v); setNewTemplateId(""); }}>
+                      <SelectTrigger className={cn(missing.includes("type") && "border-destructive")} data-testid="select-job-type">
+                        <SelectValue placeholder="Select job type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>{newType ? `${typeShort(newType)} template *` : "Template *"}</Label>
+                    {newType ? (
+                      <TemplatePicker className={cn(missing.includes("template") && "[&_button]:border-destructive")} jobType={newType}
+                        value={newTemplateId} onChange={setNewTemplateId} testId="select-job-template" />
+                    ) : (
+                      <p className="text-sm text-muted-foreground h-9 flex items-center">Choose the type first</p>
+                    )}
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>Priority *</Label>
+                    <Select value={newPriority} onValueChange={setNewPriority}>
+                      <SelectTrigger className={cn(missing.includes("priority") && "border-destructive")} data-testid="select-job-priority">
+                        <SelectValue placeholder="Select priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Low">Low</SelectItem>
+                        <SelectItem value="Medium">Medium</SelectItem>
+                        <SelectItem value="High">High</SelectItem>
+                        <SelectItem value="Critical">Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>Assignee *</Label>
+                    <Select value={newAssigneeId} onValueChange={setNewAssigneeId}>
+                      <SelectTrigger className={cn(missing.includes("assignee") && "border-destructive")} data-testid="select-job-assignee">
+                        <SelectValue placeholder="Assign technician" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {usersList.filter(u => u.role === "Technician").map(user => (
+                          <SelectItem key={user.id} value={String(user.id)}>{user.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="jobType" className="text-right">Type</Label>
-                  <Select value={newType} onValueChange={(v) => { setNewType(v); setNewTemplateId(""); }}>
-                    <SelectTrigger className="col-span-3" data-testid="select-job-type">
-                      <SelectValue placeholder="Select job type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-4 items-start gap-4">
-                  <Label className="text-right pt-2.5">{typeShort(newType || "Breakdown")} template</Label>
-                  <TemplatePicker className="col-span-3" jobType={newType || "Breakdown"} value={newTemplateId} onChange={setNewTemplateId} testId="select-job-template" />
-                </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="priority" className="text-right">Priority</Label>
-                  <Select value={newPriority} onValueChange={setNewPriority}>
-                    <SelectTrigger className="col-span-3" data-testid="select-job-priority">
-                      <SelectValue placeholder="Select priority" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Low">Low</SelectItem>
-                      <SelectItem value="Medium">Medium</SelectItem>
-                      <SelectItem value="High">High</SelectItem>
-                      <SelectItem value="Critical">Critical</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="assignee" className="text-right">Assignee</Label>
-                  <Select value={newAssigneeId} onValueChange={setNewAssigneeId}>
-                    <SelectTrigger className="col-span-3" data-testid="select-job-assignee">
-                      <SelectValue placeholder="Assign technician" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {usersList.filter(u => u.role === "Technician").map(user => (
-                        <SelectItem key={user.id} value={String(user.id)}>{user.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {missing.length > 0 && (
+                  <p className="text-sm text-destructive" role="alert">
+                    Please fill in: {missing.map((m) => FIELD_LABELS[m]).join(", ")}.
+                  </p>
+                )}
               </div>
               <DialogFooter>
+                <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
                 <Button onClick={handleCreate} disabled={createJob.isPending} data-testid="button-save-job">
                   {createJob.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-                  Save changes
+                  Create job
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -435,7 +456,7 @@ export default function Jobs() {
       </div>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[600px] max-h-[92vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Job {editingJob?.id}</DialogTitle>
             <DialogDescription>
