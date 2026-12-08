@@ -5,7 +5,8 @@
 import { PRIVILEGED_ROLES, ADMIN_ROLES } from "@shared/schema";
 import type { PoStatus } from "@shared/constants";
 
-export type PoAction = "edit" | "submit" | "withdraw" | "approve" | "reject" | "recall" | "send" | "receive" | "close" | "cancel";
+export type PoAction = "edit" | "submit" | "withdraw" | "approve" | "reject" | "recall" | "send" | "receive" | "close" | "cancel"
+  | "invoice" | "invoiced" | "reopenInvoicing";
 
 export const ALLOWED_FROM: Record<PoAction, readonly PoStatus[]> = {
   edit: ["Draft", "Rejected"],
@@ -15,20 +16,28 @@ export const ALLOWED_FROM: Record<PoAction, readonly PoStatus[]> = {
   reject: ["Pending Approval"],
   recall: ["Approved"],
   send: ["Approved"],
-  receive: ["Sent", "Partially Received"],
-  close: ["Partially Received"],
-  cancel: ["Draft", "Pending Approval", "Approved", "Rejected", "Sent"],
+  receive: ["Awaiting Delivery", "Partial Delivery"],
+  close: ["Partial Delivery"],
+  cancel: ["Draft", "Pending Approval", "Approved", "Rejected", "Awaiting Delivery"],
+  invoice: ["Partial Delivery", "Fully Delivered", "Closed"],
+  invoiced: ["Fully Delivered", "Closed"],
+  reopenInvoicing: ["Fully Invoiced"],
 };
 
 const ACTION_LABEL: Record<PoAction, string> = {
   edit: "edited", submit: "submitted", withdraw: "withdrawn", approve: "approved", reject: "rejected",
   recall: "recalled", send: "marked as sent", receive: "received against", close: "closed", cancel: "cancelled",
+  invoice: "invoiced against", invoiced: "marked as fully invoiced", reopenInvoicing: "reopened for invoicing",
 };
 
 /** Returns an error message if `action` isn't allowed while the PO is in `status`. */
 export function checkTransition(status: string, action: PoAction): string | null {
   if ((ALLOWED_FROM[action] as readonly string[]).includes(status)) return null;
-  if (action === "recall" && (status === "Sent" || status === "Partially Received" || status === "Received")) {
+  if (action === "invoice" && status === "Awaiting Delivery") return "Nothing has been delivered on this PO yet. Book the delivery in before entering the invoice.";
+  if (action === "invoiced" && (status === "Awaiting Delivery" || status === "Partial Delivery")) {
+    return "A PO can only be marked fully invoiced once it is fully delivered (or closed short).";
+  }
+  if (action === "recall" && ["Awaiting Delivery", "Partial Delivery", "Fully Delivered", "Fully Invoiced", "Closed"].includes(status)) {
     return "This PO has already been sent to the supplier, so it can't be recalled. Cancel it with the supplier instead.";
   }
   return `A PO that is ${status} can't be ${ACTION_LABEL[action]}.`;
@@ -72,17 +81,28 @@ export interface LineQuantities { quantity: number; quantityReceived: number; qu
 
 export const outstanding = (l: LineQuantities) => l.quantity - l.quantityReceived - l.quantityCancelled;
 
-export type DeliveryStatus = "Not received" | "Part received" | "Received" | "Closed short" | "Cancelled";
+export type DeliveryStatus = "Awaiting delivery" | "Partial delivery" | "Fully delivered" | "Closed short" | "Cancelled";
 
 export function lineDeliveryStatus(l: LineQuantities): DeliveryStatus {
-  if (l.quantityReceived >= l.quantity) return "Received";
+  if (l.quantityReceived >= l.quantity) return "Fully delivered";
   if (l.quantityCancelled > 0 && outstanding(l) === 0) return l.quantityReceived > 0 ? "Closed short" : "Cancelled";
-  return l.quantityReceived > 0 ? "Part received" : "Not received";
+  return l.quantityReceived > 0 ? "Partial delivery" : "Awaiting delivery";
 }
 
-/** Status after a delivery: Received when nothing is outstanding, else Partially Received. */
-export function statusAfterReceipt(lines: LineQuantities[]): "Received" | "Partially Received" {
-  return lines.every((l) => outstanding(l) === 0) ? "Received" : "Partially Received";
+/** Status after a delivery: Fully Delivered when nothing is outstanding, else Partial Delivery. */
+export function statusAfterReceipt(lines: LineQuantities[]): "Fully Delivered" | "Partial Delivery" {
+  return lines.every((l) => outstanding(l) === 0) ? "Fully Delivered" : "Partial Delivery";
+}
+
+/** Whether every delivered quantity on the PO has been invoiced (and nothing more). */
+export function invoiceProblem(lines: { lineNo: number; description: string; quantityReceived: number; quantityInvoiced: number }[]): string | null {
+  const short = lines.filter((l) => l.quantityInvoiced < l.quantityReceived);
+  if (short.length) {
+    return `Not everything delivered has been invoiced yet: ${short.map((l) => `line ${l.lineNo} (${l.quantityInvoiced} of ${l.quantityReceived})`).join(", ")}. Enter the remaining invoice(s) first.`;
+  }
+  const over = lines.filter((l) => l.quantityInvoiced > l.quantityReceived);
+  if (over.length) return `More has been invoiced than delivered on ${over.map((l) => `line ${l.lineNo}`).join(", ")}.`;
+  return null;
 }
 
 /** Suggested order quantity for a part at or below its reorder level. */

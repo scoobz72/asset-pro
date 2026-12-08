@@ -9,8 +9,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseEcbXml, crossRate, toHome } from "../server/purchasing/fx";
 import {
-  checkTransition, checkApprover, lineDeliveryStatus, statusAfterReceipt, suggestedQuantity, poTotal, canManage,
+  checkTransition, checkApprover, lineDeliveryStatus, statusAfterReceipt, suggestedQuantity, poTotal, canManage, invoiceProblem,
 } from "../server/purchasing/rules";
+
+test("invoicing rules", () => {
+  assert.match(checkTransition("Awaiting Delivery", "invoice")!, /Nothing has been delivered/);
+  assert.equal(checkTransition("Partial Delivery", "invoice"), null);
+  assert.match(checkTransition("Partial Delivery", "invoiced")!, /fully delivered/);
+  assert.equal(checkTransition("Fully Delivered", "invoiced"), null);
+  assert.equal(checkTransition("Closed", "invoiced"), null);
+  assert.equal(checkTransition("Fully Invoiced", "reopenInvoicing"), null);
+  const line = { lineNo: 1, description: "Bearing" };
+  assert.equal(invoiceProblem([{ ...line, quantityReceived: 5, quantityInvoiced: 5 }]), null);
+  assert.match(invoiceProblem([{ ...line, quantityReceived: 5, quantityInvoiced: 3 }])!, /line 1 \(3 of 5\)/);
+  assert.match(invoiceProblem([{ ...line, quantityReceived: 2, quantityInvoiced: 3 }])!, /More has been invoiced/);
+});
 
 const ECB_SAMPLE = `<?xml version="1.0" encoding="UTF-8"?>
 <gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
@@ -43,11 +56,11 @@ test("cross rates convert to GBP correctly", () => {
 test("status flow: allowed and refused actions", () => {
   assert.equal(checkTransition("Draft", "submit"), null);
   assert.equal(checkTransition("Approved", "recall"), null);
-  assert.match(checkTransition("Sent", "recall")!, /already been sent/);
-  assert.match(checkTransition("Partially Received", "recall")!, /already been sent/);
+  assert.match(checkTransition("Awaiting Delivery", "recall")!, /already been sent/);
+  assert.match(checkTransition("Partial Delivery", "recall")!, /already been sent/);
   assert.match(checkTransition("Pending Approval", "edit")!, /can't be edited/);
-  assert.match(checkTransition("Received", "cancel")!, /can't be cancelled/);
-  assert.equal(checkTransition("Sent", "receive"), null);
+  assert.match(checkTransition("Fully Delivered", "cancel")!, /can't be cancelled/);
+  assert.equal(checkTransition("Awaiting Delivery", "receive"), null);
   assert.match(checkTransition("Approved", "receive")!, /can't be received/);
 });
 
@@ -68,13 +81,13 @@ test("approval: limits, no self-approval, no rights", () => {
 });
 
 test("delivery status per line and overall", () => {
-  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 0, quantityCancelled: 0 }), "Not received");
-  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 2, quantityCancelled: 0 }), "Part received");
-  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 5, quantityCancelled: 0 }), "Received");
+  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 0, quantityCancelled: 0 }), "Awaiting delivery");
+  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 2, quantityCancelled: 0 }), "Partial delivery");
+  assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 5, quantityCancelled: 0 }), "Fully delivered");
   assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 2, quantityCancelled: 3 }), "Closed short");
   assert.equal(lineDeliveryStatus({ quantity: 5, quantityReceived: 0, quantityCancelled: 5 }), "Cancelled");
-  assert.equal(statusAfterReceipt([{ quantity: 2, quantityReceived: 2, quantityCancelled: 0 }, { quantity: 3, quantityReceived: 1, quantityCancelled: 0 }]), "Partially Received");
-  assert.equal(statusAfterReceipt([{ quantity: 2, quantityReceived: 2, quantityCancelled: 0 }]), "Received");
+  assert.equal(statusAfterReceipt([{ quantity: 2, quantityReceived: 2, quantityCancelled: 0 }, { quantity: 3, quantityReceived: 1, quantityCancelled: 0 }]), "Partial Delivery");
+  assert.equal(statusAfterReceipt([{ quantity: 2, quantityReceived: 2, quantityCancelled: 0 }]), "Fully Delivered");
 });
 
 test("reorder quantity and PO totals", () => {
@@ -134,17 +147,17 @@ test("PO lifecycle in a foreign currency, end to end (throwaway company, deleted
     await po.runAction(c, id, "submit", { exchangeRate: RATE }, M);
     await po.runAction(c, id, "approve", {}, M2);
     d = await po.runAction(c, id, "send", {}, B);
-    assert.equal(d.status, "Sent");
+    assert.equal(d.status, "Awaiting Delivery");
     await assert.rejects(po.runAction(c, id, "recall", {}, M), /already been sent/);
 
     // Partial delivery, over-receipt refused, then the rest.
     const lineId = d.lines[0].id;
     d = await po.receiveGoods(c, id, { deliveryNote: "DN1", exchangeRate: RATE, lines: [{ lineId, quantity: 4 }] }, M);
-    assert.equal(d.status, "Partially Received");
-    assert.equal(d.lines[0].deliveryStatus, "Part received");
+    assert.equal(d.status, "Partial Delivery");
+    assert.equal(d.lines[0].deliveryStatus, "Partial delivery");
     await assert.rejects(po.receiveGoods(c, id, { exchangeRate: RATE, lines: [{ lineId, quantity: 7 }] }, M), /only 6 outstanding/);
     d = await po.receiveGoods(c, id, { deliveryNote: "DN2", exchangeRate: RATE, lines: [{ lineId, quantity: 6 }] }, M);
-    assert.equal(d.status, "Received");
+    assert.equal(d.status, "Fully Delivered");
 
     // Stock went in at 20 EUR x 0.85 = 17.00 GBP per unit, keeping the original currency.
     const [part] = await db.select().from(s.inventory).where(and(eq(s.inventory.companyId, c), eq(s.inventory.id, "P1")));

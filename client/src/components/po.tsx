@@ -15,17 +15,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useSuppliers, useInventory, useJobs } from "@/hooks/use-data";
+import { useSuppliers, useInventory, useJobs, useBins } from "@/hooks/use-data";
 import { CURRENCIES, HOME_CURRENCY, currencySymbol, formatMoney } from "@shared/constants";
 
 export type PoLine = {
   id: number; lineNo: number; partId: string | null; description: string; quantity: number; unitPrice: string;
   quantityReceived: number; quantityCancelled: number; outstanding: number; deliveryStatus: string;
+  binId: string | null; quantityInvoiced: number; toInvoice: number;
+};
+export type PoInvoice = {
+  id: number; poId: string; invoiceNumber: string; invoiceDate: string; dueDate: string | null; deliveryNote: string | null;
+  receiptId: number | null; currency: string; net: string; vat: string; total: string; notes: string | null;
+  enteredBy: string | null; enteredAt: string; lines: { poLineId: number; quantity: number; unitPrice: string }[];
 };
 export type PoEvent = { id: number; at: string; userName: string | null; action: string; note: string | null };
 export type PoReceipt = {
   id: number; receivedAt: string; receivedBy: string | null; deliveryNote: string | null; exchangeRate: string;
-  rateDate: string | null; rateSource: string | null; lines: { poLineId: number; quantity: number; transactionId: string | null }[];
+  rateDate: string | null; rateSource: string | null; lines: { poLineId: number; quantity: number; transactionId: string | null; binId: string | null }[];
 };
 export type PoSummary = {
   id: string; vendor: string; supplierId: string | null; status: string; currency: string; total: string;
@@ -34,10 +40,12 @@ export type PoSummary = {
   requestedBy: string | null; createdById: number | null; createdAt: string | null; submittedAt: string | null;
   approvedById: number | null; approvedAt: string | null; sentAt: string | null; rejectionReason: string | null;
   ordered?: number; received?: number; cancelled?: number; date: string | null;
+  invoiceCount?: number; invoicedTotal?: number; fullyInvoicedAt?: string | null; fullyInvoicedBy?: string | null;
 };
 export type PoDetail = PoSummary & {
   createdByName: string | null; approvedByName: string | null; sentByName: string | null;
   lines: PoLine[]; receipts: PoReceipt[]; events: PoEvent[];
+  invoices: PoInvoice[]; invoicedNet: number; invoicedTotal: number; receivedValue: number;
 };
 
 /** "409: {"message":"..."}" from apiRequest -> just the message. */
@@ -55,9 +63,10 @@ const STATUS_TONE: Record<string, string> = {
   "Pending Approval": "bg-amber-50 text-amber-800 border-amber-200",
   "Approved": "bg-blue-50 text-blue-700 border-blue-200",
   "Rejected": "bg-red-50 text-red-700 border-red-200",
-  "Sent": "bg-indigo-50 text-indigo-700 border-indigo-200",
-  "Partially Received": "bg-teal-50 text-teal-700 border-teal-200",
-  "Received": "bg-green-50 text-green-700 border-green-200",
+  "Awaiting Delivery": "bg-indigo-50 text-indigo-700 border-indigo-200",
+  "Partial Delivery": "bg-teal-50 text-teal-700 border-teal-200",
+  "Fully Delivered": "bg-green-50 text-green-700 border-green-200",
+  "Fully Invoiced": "bg-emerald-100 text-emerald-800 border-emerald-300",
   "Closed": "bg-zinc-100 text-zinc-700 border-zinc-200",
   "Cancelled": "bg-zinc-100 text-zinc-500 border-zinc-200 line-through",
 };
@@ -120,15 +129,31 @@ export function useLatestRate(currency: string) {
 }
 
 export function invalidatePurchasing(id?: string) {
-  for (const key of ["/api/purchase-orders", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/inventory", "/api/transactions", "/api/dashboard/summary"]) {
+  for (const key of ["/api/purchase-orders", "/api/supplier-invoices", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/inventory", "/api/transactions", "/api/dashboard/summary"]) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
   if (id) queryClient.invalidateQueries({ queryKey: ["/api/purchase-orders", id] });
 }
 
+/** Picks a bin (store room · bin code). Empty string means no bin. */
+export function BinSelect({ bins, value, onChange, className }: {
+  bins: { id: string; storeRoomId: string; description: string | null }[]; value: string; onChange: (v: string) => void; className?: string;
+}) {
+  return (
+    <Select value={value || NO_BIN} onValueChange={(v) => onChange(v === NO_BIN ? "" : v)}>
+      <SelectTrigger className={cn("h-9", className)}><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_BIN}>No bin</SelectItem>
+        {bins.map((b) => <SelectItem key={b.id} value={b.id}>{b.id}{b.storeRoomId ? ` · ${b.storeRoomId}` : ""}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
 // ------------------------------------------------------------------ editor
 
-type EditLine = { key: number; partId: string; description: string; quantity: string; unitPrice: string };
+type EditLine = { key: number; partId: string; description: string; quantity: string; unitPrice: string; binId: string };
+const NO_BIN = "__nobin__";
 const NO_PART = "__nonstock__";
 let lineKey = 1;
 
@@ -142,6 +167,8 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
   const { data: jobsData = [] } = useJobs();
   const suppliers = suppliersData as any[];
   const parts = partsData as any[];
+  const { data: binsData = [] } = useBins();
+  const binList = binsData as { id: string; storeRoomId: string; description: string | null }[];
   const [supplierId, setSupplierId] = useState("");
   const [currency, setCurrency] = useState<string>(HOME_CURRENCY);
   const [jobId, setJobId] = useState("");
@@ -161,8 +188,8 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
     setExpectedDate(po?.expectedDate ?? "");
     setNotes(po?.notes ?? "");
     setLines(po?.lines?.length
-      ? po.lines.map((l) => ({ key: lineKey++, partId: l.partId ?? "", description: l.description, quantity: String(l.quantity), unitPrice: Number(l.unitPrice).toFixed(2) }))
-      : [{ key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "" }]);
+      ? po.lines.map((l) => ({ key: lineKey++, partId: l.partId ?? "", description: l.description, quantity: String(l.quantity), unitPrice: Number(l.unitPrice).toFixed(2), binId: l.binId ?? "" }))
+      : [{ key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "" }]);
   }, [open, po, defaultJobId]);
 
   const chooseSupplier = (id: string) => {
@@ -172,11 +199,11 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
   };
   const setLine = (key: number, patch: Partial<EditLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const choosePart = (key: number, partId: string) => {
-    if (partId === NO_PART) return setLine(key, { partId: "" });
+    if (partId === NO_PART) return setLine(key, { partId: "", binId: "" });
     const p = parts.find((x) => x.id === partId);
     const homeCost = p?.unitCost ? Number(p.unitCost) : null;
     const price = homeCost === null ? "" : currency === HOME_CURRENCY ? homeCost.toFixed(2) : rate?.rate ? (homeCost / rate.rate).toFixed(2) : "";
-    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, partId, description: p?.name ?? l.description, unitPrice: l.unitPrice || price } : l)));
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, partId, description: p?.name ?? l.description, unitPrice: l.unitPrice || price, binId: p?.binId ?? "" } : l)));
   };
 
   const total = useMemo(() => lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice.replace(/[,\s]/g, "")) || 0), 0), [lines]);
@@ -190,6 +217,7 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
       lines: lines.map((l) => ({
         partId: l.partId || null, description: l.description.trim() || null,
         quantity: parseInt(l.quantity, 10) || 0, unitPrice: l.unitPrice.replace(/[,\s]/g, "") || "0",
+        binId: l.partId && l.binId ? l.binId : null,
       })),
     };
     setSaving(true);
@@ -259,8 +287,9 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[34%]">Part</TableHead>
+                <TableHead className="w-[30%]">Part</TableHead>
                 <TableHead>Description</TableHead>
+                <TableHead className="w-36">Bin</TableHead>
                 <TableHead className="w-20 text-right">Qty</TableHead>
                 <TableHead className="w-36 text-right">Unit price ({currency})</TableHead>
                 <TableHead className="w-32 text-right">Line total</TableHead>
@@ -285,6 +314,11 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
                       <Input className="h-9" value={l.description} placeholder={l.partId ? "Part name" : "What is being bought"} onChange={(e) => setLine(l.key, { description: e.target.value })} />
                     </TableCell>
                     <TableCell>
+                      {l.partId ? (
+                        <BinSelect bins={binList} value={l.binId} onChange={(v) => setLine(l.key, { binId: v })} />
+                      ) : <span className="text-xs text-muted-foreground">n/a</span>}
+                    </TableCell>
+                    <TableCell>
                       <Input className="h-9 text-right" type="number" min={1} value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value })} />
                     </TableCell>
                     <TableCell>
@@ -307,7 +341,7 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
           </Table>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "" }])}>
+          <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "" }])}>
             <Plus className="mr-1 size-4" /> Add line
           </Button>
           <div className="text-right">

@@ -42,3 +42,8 @@ SELECT sub_category FROM assets LIMIT 0;
 SELECT id, company_id, filename, mime_type, size_bytes, storage_key, uploaded_by_name, created_at FROM documents LIMIT 0;
 SELECT id, company_id, asset_id, document_id, title, kind, added_by_name, created_at FROM asset_documents LIMIT 0;
 SELECT report_type, params FROM report_schedules LIMIT 0;
+SELECT fully_invoiced_at, fully_invoiced_by FROM purchase_orders LIMIT 0;
+SELECT bin_id FROM purchase_order_lines LIMIT 0;
+SELECT bin_id FROM goods_receipt_lines LIMIT 0;
+SELECT id, po_id, invoice_number, invoice_date, delivery_note, receipt_id, currency, net, vat, total, due_date, notes, entered_by, entered_at, company_id FROM supplier_invoices LIMIT 0;
+SELECT id, invoice_id, po_line_id, quantity, unit_price, company_id FROM supplier_invoice_lines LIMIT 0;

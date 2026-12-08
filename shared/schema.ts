@@ -537,6 +537,8 @@ export const purchaseOrders = pgTable("purchase_orders", {
   sentById: integer("sent_by_id"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   rejectionReason: text("rejection_reason"),
+  fullyInvoicedAt: timestamp("fully_invoiced_at", { withTimezone: true }),
+  fullyInvoicedBy: text("fully_invoiced_by"),
   companyId: companyId(),
 }, (t) => [
   primaryKey({ columns: [t.companyId, t.id], name: "purchase_orders_pkey" }),
@@ -556,6 +558,8 @@ export const purchaseOrderLines = pgTable("purchase_order_lines", {
   unitPrice: numeric("unit_price", { precision: 12, scale: 4 }).notNull(),
   quantityReceived: integer("quantity_received").notNull().default(0),
   quantityCancelled: integer("quantity_cancelled").notNull().default(0),
+  /** Bin the part is to go into when it arrives (stock parts). */
+  binId: text("bin_id"),
   companyId: companyId(),
 }, (t) => [
   foreignKey({ name: "purchase_order_lines_po_fk", columns: [t.companyId, t.poId], foreignColumns: [purchaseOrders.companyId, purchaseOrders.id] }).onDelete("cascade"),
@@ -586,6 +590,44 @@ export const goodsReceiptLines = pgTable("goods_receipt_lines", {
   quantity: integer("quantity").notNull(),
   /** The stock movement it created (stock lines only). */
   transactionId: text("transaction_id"),
+  /** Bin the goods were put away in. */
+  binId: text("bin_id"),
+  companyId: companyId(),
+});
+
+/** A supplier invoice entered against a PO, for goods already delivered. */
+export const supplierInvoices = pgTable("supplier_invoices", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  poId: text("po_id").notNull(),
+  invoiceNumber: text("invoice_number").notNull(),
+  invoiceDate: date("invoice_date").notNull(),
+  /** Delivery note(s) the invoice covers, as printed on the invoice. */
+  deliveryNote: text("delivery_note"),
+  /** The goods receipt it matches, when picked from the PO's deliveries. */
+  receiptId: integer("receipt_id").references(() => goodsReceipts.id, { onDelete: "set null" }),
+  currency: text("currency").notNull(),
+  /** Ex-VAT, VAT and gross amounts in the PO currency. */
+  net: numeric("net", { precision: 12, scale: 2 }).notNull(),
+  vat: numeric("vat", { precision: 12, scale: 2 }).notNull().default("0"),
+  total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+  dueDate: date("due_date"),
+  notes: text("notes"),
+  enteredBy: text("entered_by"),
+  enteredAt: timestamp("entered_at", { withTimezone: true }).notNull().defaultNow(),
+  companyId: companyId(),
+}, (t) => [
+  foreignKey({ name: "supplier_invoices_po_fk", columns: [t.companyId, t.poId], foreignColumns: [purchaseOrders.companyId, purchaseOrders.id] }).onDelete("cascade"),
+  unique("supplier_invoices_po_number_key").on(t.companyId, t.poId, t.invoiceNumber),
+  index("supplier_invoices_po_idx").on(t.companyId, t.poId),
+]);
+
+export const supplierInvoiceLines = pgTable("supplier_invoice_lines", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  invoiceId: integer("invoice_id").notNull().references(() => supplierInvoices.id, { onDelete: "cascade" }),
+  poLineId: integer("po_line_id").notNull().references(() => purchaseOrderLines.id),
+  quantity: integer("quantity").notNull(),
+  /** Ex-VAT price per unit charged on the invoice, in the PO currency. */
+  unitPrice: numeric("unit_price", { precision: 12, scale: 4 }).notNull(),
   companyId: companyId(),
 });
 
@@ -749,6 +791,7 @@ export const poDraftSchema = z.object({
     description: z.string().trim().max(300).optional().nullable(),
     quantity: z.number().int().min(1).max(1_000_000),
     unitPrice: money4,
+    binId: z.string().trim().min(1).max(50).optional().nullable(),
   }).strict()).min(1, "Add at least one line").max(200),
 }).strict();
 export type PoDraftInput = z.infer<typeof poDraftSchema>;
@@ -765,9 +808,32 @@ export const goodsReceiptSchema = z.object({
   lines: z.array(z.object({
     lineId: z.number().int().positive(),
     quantity: z.number().int().min(1).max(1_000_000),
+    /** Bin the goods are put away in (stock parts). */
+    binId: z.string().trim().min(1).max(50).optional().nullable(),
   }).strict()).min(1, "Enter at least one received quantity").max(200),
 }).strict();
 export type GoodsReceiptInput = z.infer<typeof goodsReceiptSchema>;
+
+const money2 = z.union([z.number(), z.string()]).transform((v) => Number(String(v).replace(/[£€$,\s]/g, "")))
+  .refine((n) => Number.isFinite(n) && n >= 0 && n < 100_000_000, "Amount must be 0 or more");
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/** A supplier invoice against a PO's delivered lines. */
+export const supplierInvoiceSchema = z.object({
+  invoiceNumber: z.string().trim().min(1, "Enter the invoice number").max(100),
+  invoiceDate: ymd,
+  dueDate: ymd.optional().nullable(),
+  deliveryNote: z.string().trim().max(200).optional().nullable(),
+  receiptId: z.number().int().positive().optional().nullable(),
+  vat: money2.optional().default(0),
+  notes: z.string().trim().max(1000).optional().nullable(),
+  lines: z.array(z.object({
+    lineId: z.number().int().positive(),
+    quantity: z.number().int().min(1).max(1_000_000),
+    unitPrice: money4,
+  }).strict()).min(1, "Invoice at least one line").max(200),
+}).strict();
+export type SupplierInvoiceInput = z.infer<typeof supplierInvoiceSchema>;
 
 /** What the portal sends; the server numbers the request and stamps the time. */
 export const requestSubmitSchema = z.object({
@@ -929,6 +995,7 @@ export type Template = typeof templates.$inferSelect;
 export type StockTransaction = typeof stockTransactions.$inferSelect;
 export type StockLot = typeof stockLots.$inferSelect;
 export type PurchaseOrderLine = typeof purchaseOrderLines.$inferSelect;
+export type SupplierInvoice = typeof supplierInvoices.$inferSelect;
 export type GoodsReceipt = typeof goodsReceipts.$inferSelect;
 export type GoodsReceiptLine = typeof goodsReceiptLines.$inferSelect;
 export type PoEvent = typeof poEvents.$inferSelect;

@@ -20,10 +20,11 @@ import {
 } from "@/components/po";
 
 const VIEWS = {
-  open: { label: "Open", statuses: ["Draft", "Pending Approval", "Approved", "Rejected", "Sent", "Partially Received"] },
+  open: { label: "Open", statuses: ["Draft", "Pending Approval", "Approved", "Rejected", "Awaiting Delivery", "Partial Delivery"] },
   approval: { label: "Awaiting approval", statuses: ["Pending Approval"] },
-  delivery: { label: "Awaiting delivery", statuses: ["Sent", "Partially Received"] },
-  done: { label: "Completed", statuses: ["Received", "Closed", "Cancelled"] },
+  delivery: { label: "Awaiting delivery", statuses: ["Awaiting Delivery", "Partial Delivery"] },
+  invoicing: { label: "To invoice", statuses: ["Fully Delivered", "Closed"] },
+  done: { label: "Completed", statuses: ["Fully Invoiced", "Cancelled"] },
   all: { label: "All", statuses: null },
 } as const;
 type View = keyof typeof VIEWS;
@@ -180,7 +181,7 @@ export default function PurchaseOrders() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Purchase Orders</h1>
-          <p className="text-muted-foreground mt-1">Raise, approve, send and receive orders. Every amount shows its currency.</p>
+          <p className="text-muted-foreground mt-1">Raise, approve, send, book in deliveries and match supplier invoices. Every amount shows its currency.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setReorderOpen(true)} data-testid="button-reorder">
@@ -192,7 +193,7 @@ export default function PurchaseOrders() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3 my-4">
+      <div className="grid gap-4 sm:grid-cols-4 my-4">
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Awaiting approval</p>
           <p className="text-2xl font-bold">{counts.approval ?? 0}</p>
@@ -200,6 +201,10 @@ export default function PurchaseOrders() {
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Awaiting delivery</p>
           <p className="text-2xl font-bold">{counts.delivery ?? 0}</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Delivered, awaiting invoice</p>
+          <p className="text-2xl font-bold">{counts.invoicing ?? 0}</p>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Open value (ex-VAT, by currency)</p>
@@ -233,15 +238,16 @@ export default function PurchaseOrders() {
               <TableHead className="text-right">Total (ex-VAT)</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="hidden md:table-cell">Delivery</TableHead>
+              <TableHead className="hidden md:table-cell">Invoiced</TableHead>
               <TableHead className="hidden lg:table-cell">Job</TableHead>
               <TableHead className="hidden lg:table-cell">Raised</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow><TableCell colSpan={8} className="h-24 text-center"><Loader2 className="inline size-5 animate-spin text-muted-foreground" /></TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="h-24 text-center"><Loader2 className="inline size-5 animate-spin text-muted-foreground" /></TableCell></TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+              <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                 <ShoppingCart className="inline mr-2 size-4" /> No purchase orders here.
               </TableCell></TableRow>
             ) : filtered.map((po) => (
@@ -254,7 +260,10 @@ export default function PurchaseOrders() {
                 </TableCell>
                 <TableCell><PoStatusBadge status={po.status} /></TableCell>
                 <TableCell className="hidden md:table-cell text-sm">
-                  {po.ordered ? <>{po.received ?? 0} of {po.ordered} received</> : <span className="text-muted-foreground">—</span>}
+                  {po.ordered ? <>{po.received ?? 0} of {po.ordered} delivered</> : <span className="text-muted-foreground">—</span>}
+                </TableCell>
+                <TableCell className="hidden md:table-cell text-sm">
+                  {po.invoiceCount ? <>{formatMoney(po.invoicedTotal ?? 0, po.currency)}<div className="text-xs text-muted-foreground">{po.invoiceCount} invoice{po.invoiceCount === 1 ? "" : "s"} · inc. VAT</div></> : <span className="text-muted-foreground">—</span>}
                 </TableCell>
                 <TableCell className="hidden lg:table-cell font-mono text-xs">{po.jobId ?? "—"}</TableCell>
                 <TableCell className="hidden lg:table-cell text-sm">

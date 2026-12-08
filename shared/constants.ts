@@ -74,11 +74,14 @@ export function formatMoney(amount: number | string | null | undefined, currency
 
 /** Purchase order statuses, in lifecycle order (docs/asset-stock-jobs-plan.md P.2). */
 export const PO_STATUSES = [
-  "Draft", "Pending Approval", "Approved", "Rejected", "Sent", "Partially Received", "Received", "Closed", "Cancelled",
+  "Draft", "Pending Approval", "Approved", "Rejected", "Awaiting Delivery", "Partial Delivery", "Fully Delivered",
+  "Closed", "Fully Invoiced", "Cancelled",
 ] as const;
 export type PoStatus = (typeof PO_STATUSES)[number];
 /** Statuses where goods are still expected (count as "on order"). */
-export const PO_OPEN_STATUSES = ["Draft", "Pending Approval", "Approved", "Sent", "Partially Received"] as const;
+export const PO_OPEN_STATUSES = ["Draft", "Pending Approval", "Approved", "Awaiting Delivery", "Partial Delivery"] as const;
+/** Statuses where goods have arrived, so supplier invoices can be entered against them. */
+export const PO_INVOICEABLE_STATUSES = ["Partial Delivery", "Fully Delivered", "Closed"] as const;
 
 export const JOB_TYPES = ["Breakdown", "Planned", "Request"] as const;
 export const JOB_PRIORITIES = ["Low", "Medium", "High", "Critical"] as const;

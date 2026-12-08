@@ -7,15 +7,15 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
   purchaseOrders, purchaseOrderLines, goodsReceipts, goodsReceiptLines, poEvents,
-  suppliers, inventory, jobs, users,
-  type PoDraftInput, type GoodsReceiptInput, type PurchaseOrder, type PurchaseOrderLine,
+  suppliers, inventory, jobs, users, bins, supplierInvoices, supplierInvoiceLines,
+  type PoDraftInput, type GoodsReceiptInput, type SupplierInvoiceInput, type PurchaseOrder, type PurchaseOrderLine,
 } from "@shared/schema";
 import { HOME_CURRENCY, PO_OPEN_STATUSES, formatMoney } from "@shared/constants";
 import { recordMovement, ukToday, type Tx } from "../stock/ledger";
 import { quoteRate, toHome, type RateQuote } from "./rates";
 import {
   checkTransition, checkApprover, canManage, isPrivilegedRole, outstanding, lineDeliveryStatus,
-  statusAfterReceipt, suggestedQuantity, poTotal, round2, type PoAction, type PoActor,
+  statusAfterReceipt, suggestedQuantity, poTotal, round2, invoiceProblem, type PoAction, type PoActor,
 } from "./rules";
 
 /** A problem with the request, shown to the user. */
@@ -78,16 +78,28 @@ async function resolveRate(tx: Tx, currency: string, actor: PoActor, override?: 
 
 // ------------------------------------------------------------------ drafting
 
+/** The bin codes in `ids` that exist for this company. */
+async function knownBins(tx: Tx, companyId: number, ids: (string | null | undefined)[]): Promise<Set<string>> {
+  const wanted = Array.from(new Set(ids.filter((b): b is string => !!b)));
+  if (wanted.length === 0) return new Set();
+  const rows = await tx.select({ id: bins.id }).from(bins).where(and(eq(bins.companyId, companyId), inArray(bins.id, wanted)));
+  return new Set(rows.map((b) => b.id));
+}
+
 async function validateLines(tx: Tx, companyId: number, lines: PoDraftInput["lines"]) {
   const partIds = Array.from(new Set(lines.map((l) => l.partId).filter((p): p is string => !!p)));
-  const parts = partIds.length === 0 ? [] : await tx.select({ id: inventory.id, name: inventory.name }).from(inventory)
+  const parts = partIds.length === 0 ? [] : await tx.select({ id: inventory.id, name: inventory.name, binId: inventory.binId }).from(inventory)
     .where(and(eq(inventory.companyId, companyId), inArray(inventory.id, partIds)));
-  const names = new Map(parts.map((p) => [p.id, p.name]));
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const binIds = await knownBins(tx, companyId, lines.map((l) => l.binId));
   return lines.map((l, i) => {
-    if (l.partId && !names.has(l.partId)) throw new PoError(`Line ${i + 1}: part ${l.partId} not found`);
-    const description = (l.description ?? "").trim() || (l.partId ? names.get(l.partId)! : "");
+    if (l.partId && !byId.has(l.partId)) throw new PoError(`Line ${i + 1}: part ${l.partId} not found`);
+    const description = (l.description ?? "").trim() || (l.partId ? byId.get(l.partId)!.name : "");
     if (!description) throw new PoError(`Line ${i + 1}: enter a description for a non-stock item`);
-    return { lineNo: i + 1, partId: l.partId ?? null, description, quantity: l.quantity, unitPrice: Number(l.unitPrice) };
+    if (l.binId && !binIds.has(l.binId)) throw new PoError(`Line ${i + 1}: bin ${l.binId} not found`);
+    // Stock parts default to the bin the part already lives in.
+    const binId = l.partId ? (l.binId || byId.get(l.partId)!.binId || null) : null;
+    return { lineNo: i + 1, partId: l.partId ?? null, description, quantity: l.quantity, unitPrice: Number(l.unitPrice), binId };
   });
 }
 
@@ -120,7 +132,7 @@ async function writeLines(tx: Tx, companyId: number, poId: string, lines: Awaite
   await tx.delete(purchaseOrderLines).where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, poId)));
   await tx.insert(purchaseOrderLines).values(lines.map((l) => ({
     companyId, poId, lineNo: l.lineNo, partId: l.partId, description: l.description, quantity: l.quantity,
-    unitPrice: l.unitPrice.toFixed(4),
+    unitPrice: l.unitPrice.toFixed(4), binId: l.binId,
   })));
 }
 
@@ -157,7 +169,7 @@ export function updateDraft(companyId: number, id: string, input: PoDraftInput, 
 
 export interface ActionInput { note?: string | null; exchangeRate?: number | null }
 
-export function runAction(companyId: number, id: string, action: Exclude<PoAction, "edit" | "receive">, input: ActionInput, actor: PoActor) {
+export function runAction(companyId: number, id: string, action: Exclude<PoAction, "edit" | "receive" | "invoice">, input: ActionInput, actor: PoActor) {
   return db.transaction(async (tx) => {
     const po = await lockPo(tx, companyId, id);
     allow(po, action);
@@ -213,7 +225,7 @@ export function runAction(companyId: number, id: string, action: Exclude<PoActio
         break;
       case "send":
         mustManage(po, actor);
-        await tx.update(purchaseOrders).set({ status: "Sent", sentById: actor.id, sentAt: new Date() }).where(where);
+        await tx.update(purchaseOrders).set({ status: "Awaiting Delivery", sentById: actor.id, sentAt: new Date() }).where(where);
         await logEvent(tx, companyId, id, actor, "Sent to supplier", note);
         break;
       case "close": {
@@ -223,6 +235,27 @@ export function runAction(companyId: number, id: string, action: Exclude<PoActio
         }).where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, id)));
         await tx.update(purchaseOrders).set({ status: "Closed" }).where(where);
         await logEvent(tx, companyId, id, actor, "Closed short (outstanding quantities cancelled)", note);
+        break;
+      }
+      case "invoiced": {
+        mustManage(po, actor);
+        const lines = await lineInvoicing(tx, companyId, id);
+        if (!lines.some((l) => l.quantityReceived > 0)) throw new PoError("Nothing was delivered on this PO, so there is nothing to invoice.");
+        const problem = invoiceProblem(lines);
+        if (problem) throw new PoError(problem, 409);
+        await tx.update(purchaseOrders).set({ status: "Fully Invoiced", fullyInvoicedAt: new Date(), fullyInvoicedBy: actor.name }).where(where);
+        const [{ total }] = await tx.select({ total: sql<string>`coalesce(sum(${supplierInvoices.total}), 0)` }).from(supplierInvoices)
+          .where(and(eq(supplierInvoices.companyId, companyId), eq(supplierInvoices.poId, id)));
+        await logEvent(tx, companyId, id, actor, "Marked fully invoiced", `${formatMoney(total, po.currency)} invoiced (inc. VAT)${note ? ` · ${note}` : ""}`);
+        break;
+      }
+      case "reopenInvoicing": {
+        if (!isPrivilegedRole(actor.role)) throw new PoError("Only a Manager or Admin can reopen invoicing.", 403);
+        const lines = await tx.select().from(purchaseOrderLines)
+          .where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, id)));
+        const status = lines.some((l) => l.quantityCancelled > 0) ? "Closed" : "Fully Delivered";
+        await tx.update(purchaseOrders).set({ status, fullyInvoicedAt: null, fullyInvoicedBy: null }).where(where);
+        await logEvent(tx, companyId, id, actor, "Reopened for invoicing", note);
         break;
       }
       case "cancel": {
@@ -263,6 +296,11 @@ export function receiveGoods(companyId: number, id: string, input: GoodsReceiptI
     }
 
     // Valued at the rate on the day the goods arrive (stock is held in the home currency).
+    const binIds = await knownBins(tx, companyId, input.lines.map((l) => l.binId));
+    for (const r of input.lines) {
+      if (r.binId && !binIds.has(r.binId)) throw new PoError(`Bin ${r.binId} not found`);
+    }
+
     const q = await resolveRate(tx, po.currency, actor, input.exchangeRate);
     const deliveryNote = input.deliveryNote?.trim() || null;
     const [receipt] = await tx.insert(goodsReceipts).values({
@@ -274,29 +312,136 @@ export function receiveGoods(companyId: number, id: string, input: GoodsReceiptI
     for (const r of input.lines) {
       const line = byId.get(r.lineId)!;
       let transactionId: string | null = null;
+      let binId: string | null = null;
       if (line.partId) {
+        const [part] = await tx.select({ binId: inventory.binId }).from(inventory)
+          .where(and(eq(inventory.companyId, companyId), eq(inventory.id, line.partId)));
+        binId = r.binId || line.binId || part?.binId || null;
+        // The part lives in one bin: putting it away somewhere new moves the part's bin location.
+        if (binId && part && part.binId !== binId) {
+          await tx.update(inventory).set({ binId }).where(and(eq(inventory.companyId, companyId), eq(inventory.id, line.partId)));
+          summary.push(`${line.partId} bin ${part.binId ?? "none"} → ${binId}`);
+        }
         const unitPrice = Number(line.unitPrice);
         const txn = await recordMovement(tx, companyId, {
           partId: line.partId, type: "Purchase Order", quantity: r.quantity, unitCost: toHome(unitPrice, q.rate),
           poId: id, jobId: po.jobId ?? undefined,
-          reference: deliveryNote ? `${id} / ${deliveryNote}` : id,
+          reference: [id, deliveryNote, binId ? `bin ${binId}` : null].filter(Boolean).join(" / "),
         }, actor, po.currency === HOME_CURRENCY ? undefined : { currency: po.currency, originalUnitCost: unitPrice, exchangeRate: q.rate });
         transactionId = txn.id;
       }
-      await tx.insert(goodsReceiptLines).values({ companyId, receiptId: receipt.id, poLineId: line.id, quantity: r.quantity, transactionId });
+      await tx.insert(goodsReceiptLines).values({ companyId, receiptId: receipt.id, poLineId: line.id, quantity: r.quantity, transactionId, binId });
       line.quantityReceived += r.quantity;
       await tx.update(purchaseOrderLines).set({ quantityReceived: line.quantityReceived }).where(eq(purchaseOrderLines.id, line.id));
-      summary.push(`line ${line.lineNo}: ${r.quantity}`);
+      summary.push(`line ${line.lineNo}: ${r.quantity}${binId ? ` into ${binId}` : ""}`);
     }
 
     const status = statusAfterReceipt(lines);
     await tx.update(purchaseOrders).set({ status })
       .where(and(eq(purchaseOrders.companyId, companyId), eq(purchaseOrders.id, id)));
     const rate = po.currency === HOME_CURRENCY ? "" : ` · valued at ${rateText(po.currency, q)}`;
-    await logEvent(tx, companyId, id, actor, status === "Received" ? "Goods received (complete)" : "Goods received (part)",
+    await logEvent(tx, companyId, id, actor, status === "Fully Delivered" ? "Delivery booked in: fully delivered" : "Delivery booked in: partial delivery",
       `${summary.join(", ")}${deliveryNote ? ` · delivery note ${deliveryNote}` : ""}${rate}`);
     return getPoIn(tx, companyId, id);
   });
+}
+
+// ------------------------------------------------------------------ invoices
+
+async function lineInvoicing(tx: Tx, companyId: number, poId: string) {
+  const lines = await tx.select().from(purchaseOrderLines)
+    .where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, poId)))
+    .orderBy(asc(purchaseOrderLines.lineNo));
+  const invoiced = lines.length === 0 ? [] : await tx.select({
+    poLineId: supplierInvoiceLines.poLineId, qty: sql<number>`sum(${supplierInvoiceLines.quantity})::int`,
+  }).from(supplierInvoiceLines)
+    .where(and(eq(supplierInvoiceLines.companyId, companyId), inArray(supplierInvoiceLines.poLineId, lines.map((l) => l.id))))
+    .groupBy(supplierInvoiceLines.poLineId);
+  const byLine = new Map(invoiced.map((r) => [r.poLineId, Number(r.qty)]));
+  return lines.map((l) => ({ ...l, quantityInvoiced: byLine.get(l.id) ?? 0 }));
+}
+
+/** Enters a supplier invoice. Only delivered quantities can be invoiced. */
+export function addInvoice(companyId: number, id: string, input: SupplierInvoiceInput, actor: PoActor) {
+  return db.transaction(async (tx) => {
+    const po = await lockPo(tx, companyId, id);
+    allow(po, "invoice");
+    mustManage(po, actor);
+    const invoiceNumber = input.invoiceNumber.trim();
+    const [dupe] = await tx.select({ id: supplierInvoices.id }).from(supplierInvoices)
+      .where(and(eq(supplierInvoices.companyId, companyId), eq(supplierInvoices.poId, id), sql`lower(${supplierInvoices.invoiceNumber}) = ${invoiceNumber.toLowerCase()}`));
+    if (dupe) throw new PoError(`Invoice ${invoiceNumber} is already entered on ${id}.`, 409);
+
+    let deliveryNote = input.deliveryNote?.trim() || null;
+    if (input.receiptId) {
+      const [receipt] = await tx.select().from(goodsReceipts)
+        .where(and(eq(goodsReceipts.companyId, companyId), eq(goodsReceipts.poId, id), eq(goodsReceipts.id, input.receiptId)));
+      if (!receipt) throw new PoError("That delivery isn't on this PO.");
+      deliveryNote = deliveryNote ?? receipt.deliveryNote;
+    }
+
+    const lines = await lineInvoicing(tx, companyId, id);
+    const byId = new Map(lines.map((l) => [l.id, l]));
+    const seen = new Set<number>();
+    let net = 0;
+    for (const r of input.lines) {
+      const line = byId.get(r.lineId);
+      if (!line) throw new PoError(`Line ${r.lineId} isn't on ${id}`);
+      if (seen.has(r.lineId)) throw new PoError(`Line ${line.lineNo} is listed twice`);
+      seen.add(r.lineId);
+      const left = line.quantityReceived - line.quantityInvoiced;
+      if (r.quantity > left) {
+        throw new PoError(`Line ${line.lineNo} (${line.description}): only ${left} delivered and not yet invoiced. Book the delivery in first.`);
+      }
+      net += r.quantity * Number(r.unitPrice);
+    }
+    net = round2(net);
+    const vat = round2(Number(input.vat ?? 0));
+    const [invoice] = await tx.insert(supplierInvoices).values({
+      companyId, poId: id, invoiceNumber, invoiceDate: input.invoiceDate, dueDate: input.dueDate ?? null,
+      deliveryNote, receiptId: input.receiptId ?? null, currency: po.currency,
+      net: net.toFixed(2), vat: vat.toFixed(2), total: round2(net + vat).toFixed(2),
+      notes: input.notes?.trim() || null, enteredBy: actor.name,
+    }).returning();
+    await tx.insert(supplierInvoiceLines).values(input.lines.map((r) => ({
+      companyId, invoiceId: invoice.id, poLineId: r.lineId, quantity: r.quantity, unitPrice: Number(r.unitPrice).toFixed(4),
+    })));
+    const poValue = round2(input.lines.reduce((sum, r) => sum + r.quantity * Number(byId.get(r.lineId)!.unitPrice), 0));
+    const variance = round2(net - poValue);
+    await logEvent(tx, companyId, id, actor, `Invoice ${invoiceNumber} entered`,
+      `${formatMoney(net, po.currency)} + VAT ${formatMoney(vat, po.currency)}${deliveryNote ? ` · delivery note ${deliveryNote}` : ""}`
+      + (variance !== 0 ? ` · ${variance > 0 ? "over" : "under"} PO price by ${formatMoney(Math.abs(variance), po.currency)}` : ""));
+    return getPoIn(tx, companyId, id);
+  });
+}
+
+/** Removes an invoice entered in error (not once the PO is marked fully invoiced). */
+export function deleteInvoice(companyId: number, id: string, invoiceId: number, actor: PoActor) {
+  return db.transaction(async (tx) => {
+    const po = await lockPo(tx, companyId, id);
+    if (po.status === "Fully Invoiced") throw new PoError("Reopen invoicing on this PO before removing an invoice.", 409);
+    mustManage(po, actor);
+    const [deleted] = await tx.delete(supplierInvoices)
+      .where(and(eq(supplierInvoices.companyId, companyId), eq(supplierInvoices.poId, id), eq(supplierInvoices.id, invoiceId)))
+      .returning();
+    if (!deleted) throw new PoError("Invoice not found", 404);
+    await logEvent(tx, companyId, id, actor, `Invoice ${deleted.invoiceNumber} removed`, formatMoney(deleted.total, deleted.currency));
+    return getPoIn(tx, companyId, id);
+  });
+}
+
+/** Every supplier invoice, newest first, with its PO's supplier and status. */
+export async function listInvoices(companyId: number) {
+  const rows = await db.select({
+    id: supplierInvoices.id, poId: supplierInvoices.poId, invoiceNumber: supplierInvoices.invoiceNumber,
+    invoiceDate: supplierInvoices.invoiceDate, dueDate: supplierInvoices.dueDate, deliveryNote: supplierInvoices.deliveryNote,
+    currency: supplierInvoices.currency, net: supplierInvoices.net, vat: supplierInvoices.vat, total: supplierInvoices.total,
+    enteredBy: supplierInvoices.enteredBy, enteredAt: supplierInvoices.enteredAt,
+    vendor: purchaseOrders.vendor, supplierId: purchaseOrders.supplierId, poStatus: purchaseOrders.status,
+  }).from(supplierInvoices)
+    .innerJoin(purchaseOrders, and(eq(purchaseOrders.companyId, supplierInvoices.companyId), eq(purchaseOrders.id, supplierInvoices.poId)))
+    .where(eq(supplierInvoices.companyId, companyId));
+  return rows.sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.id - a.id);
 }
 
 // ------------------------------------------------------------------ reading
@@ -312,6 +457,13 @@ async function getPoIn(q: typeof db | Tx, companyId: number, id: string) {
     .orderBy(asc(goodsReceipts.receivedAt));
   const receiptLines = receipts.length === 0 ? [] : await q.select().from(goodsReceiptLines)
     .where(inArray(goodsReceiptLines.receiptId, receipts.map((r) => r.id)));
+  const invoices = await q.select().from(supplierInvoices)
+    .where(and(eq(supplierInvoices.companyId, companyId), eq(supplierInvoices.poId, id)))
+    .orderBy(asc(supplierInvoices.invoiceDate), asc(supplierInvoices.id));
+  const invoiceLines = invoices.length === 0 ? [] : await q.select().from(supplierInvoiceLines)
+    .where(inArray(supplierInvoiceLines.invoiceId, invoices.map((i) => i.id)));
+  const invoicedByLine = new Map<number, number>();
+  for (const il of invoiceLines) invoicedByLine.set(il.poLineId, (invoicedByLine.get(il.poLineId) ?? 0) + il.quantity);
   const events = await q.select().from(poEvents)
     .where(and(eq(poEvents.companyId, companyId), eq(poEvents.poId, id)))
     .orderBy(asc(poEvents.at), asc(poEvents.id));
@@ -323,8 +475,15 @@ async function getPoIn(q: typeof db | Tx, companyId: number, id: string) {
     createdByName: nameOf(po.createdById),
     approvedByName: nameOf(po.approvedById),
     sentByName: nameOf(po.sentById),
-    lines: lines.map((l) => ({ ...l, outstanding: outstanding(l), deliveryStatus: lineDeliveryStatus(l) })),
+    lines: lines.map((l) => {
+      const quantityInvoiced = invoicedByLine.get(l.id) ?? 0;
+      return { ...l, outstanding: outstanding(l), deliveryStatus: lineDeliveryStatus(l), quantityInvoiced, toInvoice: Math.max(0, l.quantityReceived - quantityInvoiced) };
+    }),
     receipts: receipts.map((r) => ({ ...r, lines: receiptLines.filter((rl) => rl.receiptId === r.id) })),
+    invoices: invoices.map((i) => ({ ...i, lines: invoiceLines.filter((il) => il.invoiceId === i.id) })),
+    invoicedNet: round2(invoices.reduce((sum, i) => sum + Number(i.net), 0)),
+    invoicedTotal: round2(invoices.reduce((sum, i) => sum + Number(i.total), 0)),
+    receivedValue: round2(lines.reduce((sum, l) => sum + l.quantityReceived * Number(l.unitPrice), 0)),
     events,
   };
 }
@@ -343,8 +502,15 @@ export async function listPos(companyId: number) {
     cancelled: sql<number>`sum(${purchaseOrderLines.quantityCancelled})::int`,
   }).from(purchaseOrderLines).where(eq(purchaseOrderLines.companyId, companyId)).groupBy(purchaseOrderLines.poId);
   const byPo = new Map(progress.map((p) => [p.poId, p]));
+  const invoiced = await db.select({
+    poId: supplierInvoices.poId, total: sql<string>`sum(${supplierInvoices.total})`, count: sql<number>`count(*)::int`,
+  }).from(supplierInvoices).where(eq(supplierInvoices.companyId, companyId)).groupBy(supplierInvoices.poId);
+  const invByPo = new Map(invoiced.map((i) => [i.poId, i]));
   return pos
-    .map((po) => ({ ...po, homeCurrency: HOME_CURRENCY, ordered: byPo.get(po.id)?.ordered ?? 0, received: byPo.get(po.id)?.received ?? 0, cancelled: byPo.get(po.id)?.cancelled ?? 0 }))
+    .map((po) => ({
+      ...po, homeCurrency: HOME_CURRENCY, ordered: byPo.get(po.id)?.ordered ?? 0, received: byPo.get(po.id)?.received ?? 0, cancelled: byPo.get(po.id)?.cancelled ?? 0,
+      invoiceCount: Number(invByPo.get(po.id)?.count ?? 0), invoicedTotal: Number(invByPo.get(po.id)?.total ?? 0),
+    }))
     .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || b.id.localeCompare(a.id));
 }
 

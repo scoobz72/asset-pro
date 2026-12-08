@@ -126,7 +126,7 @@ export async function calendarItems(companyId: number, viewer: Viewer, from: str
   }
 
   const pos = await db.select().from(purchaseOrders)
-    .where(and(eq(purchaseOrders.companyId, companyId), inArray(purchaseOrders.status, ["Sent", "Partially Received"])));
+    .where(and(eq(purchaseOrders.companyId, companyId), inArray(purchaseOrders.status, ["Awaiting Delivery", "Partial Delivery"])));
   for (const po of pos) {
     const date = ukDate(po.expectedDate);
     if (!date) continue;

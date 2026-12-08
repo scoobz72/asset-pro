@@ -21,7 +21,7 @@ import {
   ScanLine,
   MapPin,
   ClipboardEdit,
-  Building2
+  Building2, Receipt
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +52,7 @@ const baseNavigation = [
   { name: 'Inventory', href: '/inventory', icon: Wrench },
   { name: 'Suppliers', href: '/suppliers', icon: Truck },
   { name: 'Purchase Orders', href: '/purchase-orders', icon: ShoppingCart },
+  { name: 'Invoices', href: '/invoices', icon: Receipt },
   { name: 'Transactions', href: '/transactions', icon: ArrowRightLeft },
   { name: 'Calendar', href: '/calendar', icon: CalendarIcon },
   { name: 'Team', href: '/team', icon: Users },

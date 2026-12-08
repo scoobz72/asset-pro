@@ -21,7 +21,7 @@ import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import {
-  PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods,
+  PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
   reorderSuggestions, createFromReorder, onOrderByPart,
 } from "./purchasing/po";
 import { quoteRate } from "./purchasing/rates";
@@ -46,7 +46,7 @@ import {
   insertJobSchema, updateJobSchema,
   insertTemplateSchema, updateTemplateSchema,
   stockMovementSchema, stockTakeSchema,
-  poDraftSchema, poActionSchema, goodsReceiptSchema, reorderCreateSchema,
+  poDraftSchema, poActionSchema, goodsReceiptSchema, supplierInvoiceSchema, reorderCreateSchema,
   requestSubmitSchema, requestConvertSchema, requestRejectSchema,
   labourEntrySchema, jobNoteSchema, followUpJobSchema, shiftPatternSchema, absenceSchema,
   insertPurchaseOrderSchema, updatePurchaseOrderSchema,
@@ -664,13 +664,26 @@ export async function registerRoutes(
     if (!data) return;
     res.json(await updateDraft(companyOf(req), String(req.params.id), data, poActor(req)));
   }));
-  const PO_ACTIONS = new Set(["submit", "withdraw", "approve", "reject", "recall", "send", "close", "cancel"]);
+  const PO_ACTIONS = new Set(["submit", "withdraw", "approve", "reject", "recall", "send", "close", "cancel", "invoiced", "reopenInvoicing"]);
+  app.get("/api/supplier-invoices", async (req, res) => {
+    res.json(await listInvoices(companyOf(req)));
+  });
+  app.delete("/api/purchase-orders/:id/invoices/:invoiceId", poErrors(async (req, res) => {
+    const invoiceId = Number(req.params.invoiceId);
+    if (!Number.isInteger(invoiceId) || invoiceId <= 0) return res.status(400).json({ message: "Invalid invoice" });
+    res.json(await deleteInvoice(companyOf(req), String(req.params.id), invoiceId, poActor(req)));
+  }));
   app.post("/api/purchase-orders/:id/:action", poErrors(async (req, res) => {
     const action = String(req.params.action);
     if (action === "receipts") {
       const data = parseBody(goodsReceiptSchema, req, res);
       if (!data) return;
       return res.json(await receiveGoods(companyOf(req), String(req.params.id), data, poActor(req)));
+    }
+    if (action === "invoices") {
+      const data = parseBody(supplierInvoiceSchema, req, res);
+      if (!data) return;
+      return res.status(201).json(await addInvoice(companyOf(req), String(req.params.id), data, poActor(req)));
     }
     if (!PO_ACTIONS.has(action)) return res.status(404).json({ message: "Unknown action" });
     const data = parseBody(poActionSchema, req, res);
