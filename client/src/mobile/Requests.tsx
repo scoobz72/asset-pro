@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAssets, useLocations, useUsers } from "@/hooks/use-data";
 import { matchesSearch } from "@/lib/search";
-import { JOB_PRIORITIES, JOB_TYPES, URGENCY_PRIORITY } from "@shared/constants";
+import { JOB_PRIORITIES, JOB_TYPES, URGENCY_PRIORITY, JOB_TYPE_SHORT } from "@shared/constants";
+import { useJobTemplates } from "@/components/JobTemplates";
 import { cn } from "@/lib/utils";
 import { Btn, Card, Chip, Empty, Field, Icon, Screen, Segments, Sheet, Spinner, TopBar, enc, fmtDate, inputCls, post, refreshMobile, textareaCls, useRun } from "./ui";
 import { useAssetSummary } from "./Asset";
@@ -135,7 +136,8 @@ export function RequestsList() {
   const [view, setView] = useState<"triage" | "mine" | "done">(lead ? "triage" : "mine");
   const [converting, setConverting] = useState<Req | null>(null);
   const [rejecting, setRejecting] = useState<Req | null>(null);
-  const [form, setForm] = useState({ type: "Request", priority: "Medium", assigneeId: "", dueDate: "", note: "" });
+  const [form, setForm] = useState({ type: "Request", templateId: "", priority: "Medium", assigneeId: "", dueDate: "", note: "" });
+  const { templates: typeTemplates } = useJobTemplates(form.type);
   const [reason, setReason] = useState("");
   const { busy, run } = useRun();
 
@@ -143,11 +145,11 @@ export function RequestsList() {
   const mine = sorted.filter((r) => me && (r.requestedBy ?? "").toLowerCase() === me.name.toLowerCase());
   const shown = view === "triage" ? sorted.filter((r) => r.status === "Submitted") : view === "mine" ? mine : sorted.filter((r) => r.status !== "Submitted").slice(0, 50);
 
-  const openConvert = (r: Req) => { setConverting(r); setForm({ type: "Request", priority: URGENCY_PRIORITY[r.urgency] ?? "Medium", assigneeId: "", dueDate: "", note: "" }); };
+  const openConvert = (r: Req) => { setConverting(r); setForm({ type: "Request", templateId: "", priority: URGENCY_PRIORITY[r.urgency] ?? "Medium", assigneeId: "", dueDate: "", note: "" }); };
   const convert = async () => {
     if (!converting) return;
     const ok = await run(() => post(`/api/maintenance-requests/${enc(converting.id)}/convert`, {
-      type: form.type, priority: form.priority, assigneeId: form.assigneeId ? Number(form.assigneeId) : null, dueDate: form.dueDate || null, note: form.note.trim() || null,
+      type: form.type, templateId: form.templateId || null, priority: form.priority, assigneeId: form.assigneeId ? Number(form.assigneeId) : null, dueDate: form.dueDate || null, note: form.note.trim() || null,
     }), `${converting.id} turned into a job`);
     if (ok !== undefined) { setConverting(null); refreshMobile(); }
   };
@@ -193,9 +195,15 @@ export function RequestsList() {
       <Sheet open={!!converting} onClose={() => setConverting(null)} title={`Make a job from ${converting?.id ?? ""}`}>
         <div className="flex flex-col gap-3.5">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Type"><select className={inputCls} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>{JOB_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
+            <Field label="Type"><select className={inputCls} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, templateId: "" })}>{JOB_TYPES.map((t) => <option key={t} value={t}>{JOB_TYPE_SHORT[t]}</option>)}</select></Field>
             <Field label="Priority"><select className={inputCls} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>{JOB_PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></Field>
           </div>
+          <Field label={`${JOB_TYPE_SHORT[form.type as keyof typeof JOB_TYPE_SHORT] ?? form.type} template`}>
+            <select className={inputCls} value={form.templateId} onChange={(e) => setForm({ ...form, templateId: e.target.value })}>
+              <option value="">No template</option>
+              {typeTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Field>
           <Field label="Assign to">
             <select className={inputCls} value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>
               <option value="">Unassigned</option>

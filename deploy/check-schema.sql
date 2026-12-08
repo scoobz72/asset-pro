@@ -47,3 +47,4 @@ SELECT bin_id FROM purchase_order_lines LIMIT 0;
 SELECT bin_id FROM goods_receipt_lines LIMIT 0;
 SELECT id, po_id, invoice_number, invoice_date, delivery_note, receipt_id, currency, net, vat, total, due_date, notes, entered_by, entered_at, company_id FROM supplier_invoices LIMIT 0;
 SELECT id, invoice_id, po_line_id, quantity, unit_price, company_id FROM supplier_invoice_lines LIMIT 0;
+SELECT template_name, checklist, sign_offs FROM jobs LIMIT 0;

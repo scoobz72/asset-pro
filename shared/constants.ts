@@ -84,6 +84,13 @@ export const PO_OPEN_STATUSES = ["Draft", "Pending Approval", "Approved", "Await
 export const PO_INVOICEABLE_STATUSES = ["Partial Delivery", "Fully Delivered", "Closed"] as const;
 
 export const JOB_TYPES = ["Breakdown", "Planned", "Request"] as const;
+/** How each job type is shown: Planned = PM, Request = Work Request (WR). */
+export const JOB_TYPE_LABELS: Record<(typeof JOB_TYPES)[number], string> = {
+  Planned: "PM (planned maintenance)",
+  Breakdown: "Breakdown",
+  Request: "Work request (WR)",
+};
+export const JOB_TYPE_SHORT: Record<(typeof JOB_TYPES)[number], string> = { Planned: "PM", Breakdown: "Breakdown", Request: "WR" };
 export const JOB_PRIORITIES = ["Low", "Medium", "High", "Critical"] as const;
 export const REQUEST_URGENCIES = ["Low", "Medium", "High"] as const;
 /** Maintenance request lifecycle: submitted from the portal, then triaged into a job or rejected. */

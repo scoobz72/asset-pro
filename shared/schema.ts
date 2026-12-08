@@ -224,6 +224,12 @@ export const jobs = pgTable("jobs", {
   assigneeId: integer("assignee_id"),
   dueDate: text("due_date"),
   templateId: text("template_id"),
+  /** Template name when it was applied (kept if the template is renamed or deleted). */
+  templateName: text("template_name"),
+  /** Steps copied from the template: [{ id, text, required, done, doneBy, doneAt }]. */
+  checklist: jsonb("checklist").notNull().default(sql`'[]'::jsonb`),
+  /** Sign-offs the template requires: [{ role, signedBy, signedAt }]. */
+  signOffs: jsonb("sign_offs").notNull().default(sql`'[]'::jsonb`),
   type: text("type").default("Breakdown"),
   description: text("description"),
   /** Set by the database when the job is created; never accepted from the client. */
@@ -743,8 +749,26 @@ export const insertSupplierSchema = createInsertSchema(suppliers, {
   leadTimeDays: (s) => s.int().min(0).nullable().optional(),
   email: () => z.string().trim().toLowerCase().email().max(320).nullable().optional().or(z.literal("")),
 }).omit({ companyId: true });
-export const insertJobSchema = createInsertSchema(jobs).omit({ companyId: true, createdAt: true, completedAt: true });
-export const insertTemplateSchema = createInsertSchema(templates).omit({ companyId: true });
+// Checklist and sign-offs come from the template and are changed through their own endpoints.
+export const insertJobSchema = createInsertSchema(jobs, {
+  type: () => z.enum(JOB_TYPES).optional().nullable(),
+}).omit({ companyId: true, createdAt: true, completedAt: true, checklist: true, signOffs: true, templateName: true });
+const templateStepSchema = z.object({
+  id: z.number().int(),
+  text: z.string().trim().min(1, "Every step needs some text").max(1000),
+  required: z.boolean().optional().default(true),
+});
+export const insertTemplateSchema = createInsertSchema(templates, {
+  type: () => z.enum(JOB_TYPES),
+  steps: () => z.array(templateStepSchema).max(200),
+  signOffs: () => z.array(z.string().trim().min(1).max(100)).max(20),
+}).omit({ companyId: true });
+export type ChecklistStep = { id: number; text: string; required: boolean; done: boolean; doneBy: string | null; doneAt: string | null };
+export type JobSignOff = { role: string; signedBy: string | null; signedAt: string | null };
+/** Choose a template for a job: null removes it. */
+export const jobTemplateSchema = z.object({ templateId: z.string().trim().min(1).max(50).nullable() }).strict();
+export const checklistStepSchema = z.object({ done: z.boolean() }).strict();
+export const signOffSchema = z.object({ role: z.string().trim().min(1).max(100), signed: z.boolean() }).strict();
 export const insertStockTransactionSchema = createInsertSchema(stockTransactions).omit({ companyId: true });
 
 /** A stock movement request. The server works out cost, balance and lots. */
@@ -848,6 +872,7 @@ export const requestSubmitSchema = z.object({
 export const requestConvertSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   type: z.enum(JOB_TYPES).default("Request"),
+  templateId: z.string().trim().min(1).max(50).optional().nullable(),
   priority: z.enum(JOB_PRIORITIES).optional(),
   assigneeId: z.number().int().positive().optional().nullable(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
@@ -877,6 +902,7 @@ export const jobNoteSchema = z.object({
 export const followUpJobSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   type: z.enum(JOB_TYPES).default("Planned"),
+  templateId: z.string().trim().min(1).max(50).optional().nullable(),
   priority: z.enum(JOB_PRIORITIES).default("Medium"),
   assigneeId: z.number().int().positive().optional().nullable(),
   dueDate: ymdString.optional().nullable(),

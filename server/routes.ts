@@ -4,6 +4,7 @@ import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { storage } from "./storage";
 import { submitRequest, convertRequest, rejectRequest, RequestError } from "./requests";
+import { templateFields, completionProblem, setJobTemplate, setChecklistStep, setSignOff } from "./jobs/checklist";
 import { nextNumber } from "./numbering";
 import { calendarItems } from "./calendar";
 import { getJobDetail, addLabour, deleteLabour, addNote, createFollowUpJob, JobError } from "./jobs/records";
@@ -43,7 +44,7 @@ import {
   insertAssetSchema, updateAssetSchema, assetPartsInputSchema,
   insertInventorySchema, updateInventorySchema,
   insertSupplierSchema, updateSupplierSchema,
-  insertJobSchema, updateJobSchema,
+  insertJobSchema, updateJobSchema, jobTemplateSchema, checklistStepSchema, signOffSchema,
   insertTemplateSchema, updateTemplateSchema,
   stockMovementSchema, stockTakeSchema,
   poDraftSchema, poActionSchema, goodsReceiptSchema, supplierInvoiceSchema, reorderCreateSchema,
@@ -557,21 +558,59 @@ export async function registerRoutes(
     if (!data) return;
     const companyId = companyOf(req);
     // Numbering and insert in one transaction, so simultaneous jobs never get the same number.
-    const job = await db.transaction(async (tx) => {
-      const id = data.id ?? await nextNumber(tx, "jobs", "JOB", companyId);
-      const [created] = await tx.insert(jobsTable).values({
-        ...data, id, companyId, completedAt: data.status === "Completed" ? new Date() : null,
-      }).returning();
-      return created;
-    });
+    let job: typeof jobsTable.$inferSelect;
+    try {
+      job = await db.transaction(async (tx) => {
+        // A template must match the job type (PM template for PM jobs, and so on).
+        const tpl = data.templateId ? await templateFields(tx, companyId, data.templateId, data.type ?? "Breakdown") : null;
+        const id = data.id ?? await nextNumber(tx, "jobs", "JOB", companyId);
+        const [created] = await tx.insert(jobsTable).values({
+          ...data, id, companyId,
+          ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs, description: data.description || tpl.description } : { templateId: null }),
+          status: tpl && (tpl.checklist.some((s) => s.required) || tpl.signOffs.length) && data.status === "Completed" ? "Open" : data.status,
+          completedAt: data.status === "Completed" && !(tpl && (tpl.checklist.some((s) => s.required) || tpl.signOffs.length)) ? new Date() : null,
+        }).returning();
+        return created;
+      });
+    } catch (err) {
+      if (err instanceof JobError) return res.status(err.status).json({ message: err.message });
+      throw err;
+    }
     onJobCreated(companyId, job, req.user?.id);
     res.status(201).json(job);
   });
+  app.put("/api/jobs/:id/template", domainErrors(async (req, res) => {
+    const data = parseBody(jobTemplateSchema, req, res);
+    if (!data) return;
+    res.json(await setJobTemplate(companyOf(req), String(req.params.id), data.templateId, actorOf(req)));
+  }));
+  app.post("/api/jobs/:id/checklist/:stepId", domainErrors(async (req, res) => {
+    const data = parseBody(checklistStepSchema, req, res);
+    if (!data) return;
+    const stepId = Number(req.params.stepId);
+    if (!Number.isInteger(stepId)) return res.status(400).json({ message: "Invalid step" });
+    res.json(await setChecklistStep(companyOf(req), String(req.params.id), stepId, data.done, actorOf(req)));
+  }));
+  app.post("/api/jobs/:id/sign-offs", domainErrors(async (req, res) => {
+    const data = parseBody(signOffSchema, req, res);
+    if (!data) return;
+    res.json(await setSignOff(companyOf(req), String(req.params.id), data.role, data.signed, actorOf(req)));
+  }));
   app.patch("/api/jobs/:id", async (req, res) => {
     const data = parseUpdate(updateJobSchema, req, res);
     if (!data) return;
     const companyId = companyOf(req);
-    const before = data.assigneeId !== undefined ? await storage.getJob(companyId, String(req.params.id)) : undefined;
+    const needBefore = data.assigneeId !== undefined || data.status === "Completed" || data.type !== undefined;
+    const before = needBefore ? await storage.getJob(companyId, String(req.params.id)) : undefined;
+    if (before && data.status === "Completed" && before.status !== "Completed") {
+      const problem = completionProblem(before);
+      if (problem) return res.status(409).json({ message: problem });
+    }
+    if (before && data.type && data.type !== before.type && before.templateId) {
+      return res.status(409).json({ message: `This job uses the ${before.templateName ?? before.templateId} template. Remove or change the template before changing the job type.` });
+    }
+    // The template is changed through PUT /api/jobs/:id/template.
+    delete (data as { templateId?: unknown }).templateId;
     const job = await storage.updateJob(companyId, String(req.params.id), data);
     if (!job) return res.status(404).json({ message: "Job not found" });
     // Tell the new assignee (not when someone takes a job themselves).

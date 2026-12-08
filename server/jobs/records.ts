@@ -12,6 +12,7 @@ import type { z } from "zod";
 import type { labourEntrySchema, jobNoteSchema, followUpJobSchema } from "@shared/schema";
 import { nextNumber } from "../numbering";
 import { onJobCreated } from "../notify";
+import { templateFields } from "./checklist";
 
 export class JobError extends Error {
   constructor(message: string, public status = 400) {
@@ -158,11 +159,13 @@ export async function createFollowUpJob(companyId: number, jobId: string, noteId
     if (!note) throw new JobError("Follow-up not found", 404);
     if (note.kind !== "Follow-up") throw new JobError("Only follow-up recommendations can become jobs.");
     if (note.followUpJobId) throw new JobError(`This follow-up is already job ${note.followUpJobId}.`, 409);
+    const tpl = input.templateId ? await templateFields(tx, companyId, input.templateId, input.type) : null;
     const id = await nextNumber(tx, "jobs", "JOB", companyId);
     const [job] = await tx.insert(jobs).values({
       companyId, id,
+      ...(tpl ? { templateId: tpl.templateId, templateName: tpl.templateName, checklist: tpl.checklist, signOffs: tpl.signOffs } : {}),
       title: (input.title ?? note.text).slice(0, 200),
-      description: `Follow-up from ${jobId}: ${note.text}`,
+      description: `Follow-up from ${jobId}: ${note.text}${tpl?.description ? `\n\n${tpl.description}` : ""}`,
       assetId: source.assetId, type: input.type, priority: input.priority, status: "Open",
       assigneeId: input.assigneeId ?? null, dueDate: input.dueDate ?? null,
     }).returning();

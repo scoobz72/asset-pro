@@ -17,7 +17,8 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import { Badge } from "@/components/ui/badge";
 import { ClipboardEdit, Factory, ShieldCheck, Send, Loader2, Wrench, XCircle, ArrowRight, Search } from "lucide-react";
 import { matchesSearch } from "@/lib/search";
-import { JOB_TYPES, JOB_PRIORITIES, URGENCY_PRIORITY } from "@shared/constants";
+import { JOB_TYPES, JOB_PRIORITIES, URGENCY_PRIORITY, JOB_TYPE_LABELS } from "@shared/constants";
+import { TemplatePicker, typeShort } from "@/components/JobTemplates";
 import { errorMessage } from "@/components/po";
 import { cn } from "@/lib/utils";
 
@@ -54,12 +55,14 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
   const [priority, setPriority] = useState<string>("Medium");
   const [assigneeId, setAssigneeId] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [templateId, setTemplateId] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!request) return;
     setTitle(request.title);
     setType("Request");
+    setTemplateId("");
     setPriority(URGENCY_PRIORITY[request.urgency] ?? "Medium");
     setAssigneeId("");
     setDueDate("");
@@ -70,7 +73,7 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
     setBusy(true);
     try {
       const res = await apiRequest("POST", `/api/maintenance-requests/${encodeURIComponent(request.id)}/convert`, {
-        title: title.trim() || undefined, type, priority,
+        title: title.trim() || undefined, type, templateId: templateId || null, priority,
         assigneeId: assigneeId ? Number(assigneeId) : null, dueDate: dueDate || null,
       });
       const { job } = await res.json();
@@ -99,10 +102,14 @@ export function ConvertDialog({ request, onClose }: { request: Req | null; onClo
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Type</Label>
-              <Select value={type} onValueChange={setType}>
+              <Select value={type} onValueChange={(v) => { setType(v); setTemplateId(""); }}>
                 <SelectTrigger data-testid="select-convert-type"><SelectValue /></SelectTrigger>
-                <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}</SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2 col-span-2">
+              <Label>{typeShort(type)} template</Label>
+              <TemplatePicker jobType={type} value={templateId} onChange={setTemplateId} testId="select-convert-template" />
             </div>
             <div className="space-y-2">
               <Label>Priority</Label>

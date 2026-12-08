@@ -4,6 +4,8 @@ import { Link } from "wouter";
 import { useState } from "react";
 import { useJobs, useUsers, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { AssetPicker } from "@/components/AssetPicker";
+import { TemplatePicker, typeShort } from "@/components/JobTemplates";
+import { JOB_TYPES, JOB_TYPE_LABELS } from "@shared/constants";
 import { 
   Table, 
   TableBody, 
@@ -63,6 +65,7 @@ export default function Jobs() {
   const [newTitle, setNewTitle] = useState("");
   const [newAssetId, setNewAssetId] = useState("");
   const [newType, setNewType] = useState("");
+  const [newTemplateId, setNewTemplateId] = useState("");
   const [newPriority, setNewPriority] = useState("");
   const [newAssigneeId, setNewAssigneeId] = useState("");
 
@@ -104,6 +107,7 @@ export default function Jobs() {
       title: newTitle,
       assetId: newAssetId || null,
       type: newType || "Breakdown",
+      templateId: newTemplateId || null,
       priority: newPriority || "Medium",
       status: "Open",
       assigneeId: newAssigneeId ? parseInt(newAssigneeId) : null,
@@ -115,6 +119,7 @@ export default function Jobs() {
         setNewTitle("");
         setNewAssetId("");
         setNewType("");
+        setNewTemplateId("");
         setNewPriority("");
         setNewAssigneeId("");
       },
@@ -245,16 +250,18 @@ export default function Jobs() {
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="jobType" className="text-right">Type</Label>
-                  <Select value={newType} onValueChange={setNewType}>
+                  <Select value={newType} onValueChange={(v) => { setNewType(v); setNewTemplateId(""); }}>
                     <SelectTrigger className="col-span-3" data-testid="select-job-type">
                       <SelectValue placeholder="Select job type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Breakdown">Breakdown</SelectItem>
-                      <SelectItem value="Planned">Planned</SelectItem>
-                      <SelectItem value="Request">Request</SelectItem>
+                      {JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="grid grid-cols-4 items-start gap-4">
+                  <Label className="text-right pt-2.5">{typeShort(newType || "Breakdown")} template</Label>
+                  <TemplatePicker className="col-span-3" jobType={newType || "Breakdown"} value={newTemplateId} onChange={setNewTemplateId} testId="select-job-template" />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="priority" className="text-right">Priority</Label>
@@ -459,9 +466,7 @@ export default function Jobs() {
                   <SelectValue placeholder="Select job type" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Breakdown">Breakdown</SelectItem>
-                  <SelectItem value="Planned">Planned</SelectItem>
-                  <SelectItem value="Request">Request</SelectItem>
+                  {JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

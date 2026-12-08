@@ -20,7 +20,8 @@ import { useCurrentUser, PRIVILEGED_ROLES } from "@/hooks/use-auth";
 import { useInventory, useUsers } from "@/hooks/use-data";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { HOME_CURRENCY, JOB_TYPES, JOB_PRIORITIES, formatMoney } from "@shared/constants";
+import { HOME_CURRENCY, JOB_TYPES, JOB_TYPE_LABELS, JOB_PRIORITIES, formatMoney } from "@shared/constants";
+import { ChecklistCard, TemplatePicker, typeShort, type ChecklistStep, type JobSignOff } from "@/components/JobTemplates";
 import { errorMessage, formatDate, formatDateTime, PoEditorDialog, PoStatusBadge, CurrencyTag, MoneyPair } from "@/components/po";
 
 const LEAD_ROLES = ["Lead", "Manager", "Admin", "PlatformAdmin"];
@@ -34,6 +35,7 @@ type JobRecord = {
   id: string; title: string; description: string | null; assetId: string | null; assetName: string | null; status: string;
   priority: string; type: string | null; assigneeId: number | null; assigneeName: string | null; dueDate: string | null;
   createdAt: string; completedAt: string | null;
+  templateId: string | null; templateName: string | null; checklist: ChecklistStep[]; signOffs: JobSignOff[];
   labour: Labour[]; notes: Note[]; parts: PartTxn[];
   purchaseOrders: { id: string; vendor: string; status: string; currency: string; total: string; totalHome: string | null }[];
   totals: { hours: number; labourCost: number | null; partsCost: number };
@@ -247,7 +249,7 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<"Note" | "Follow-up">("Note");
   const [raising, setRaising] = useState<Note | null>(null);
-  const [form, setForm] = useState({ title: "", type: "Planned", priority: "Medium", assigneeId: "", dueDate: "" });
+  const [form, setForm] = useState({ title: "", type: "Planned", templateId: "", priority: "Medium", assigneeId: "", dueDate: "" });
   const { busy, run } = useAction();
 
   const add = async () => {
@@ -255,13 +257,13 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
       kind === "Note" ? "Note added" : "Follow-up recommended");
     if (ok) { setText(""); refresh(job.id); }
   };
-  const openRaise = (n: Note) => { setRaising(n); setForm({ title: n.text.slice(0, 120), type: "Planned", priority: "Medium", assigneeId: "", dueDate: "" }); };
+  const openRaise = (n: Note) => { setRaising(n); setForm({ title: n.text.slice(0, 120), type: "Planned", templateId: "", priority: "Medium", assigneeId: "", dueDate: "" }); };
   const raise = async () => {
     if (!raising) return;
     let createdId = "";
     const ok = await run(async () => {
       const res = await apiRequest("POST", `/api/jobs/${encodeURIComponent(job.id)}/notes/${raising.id}/follow-up-job`, {
-        title: form.title.trim() || undefined, type: form.type, priority: form.priority,
+        title: form.title.trim() || undefined, type: form.type, templateId: form.templateId || null, priority: form.priority,
         assigneeId: form.assigneeId ? Number(form.assigneeId) : null, dueDate: form.dueDate || null,
       });
       createdId = (await res.json()).id;
@@ -312,8 +314,11 @@ function NotesCard({ job, canRaise }: { job: JobRecord; canRaise: boolean }) {
             <div className="space-y-1"><Label>Title</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={200} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Type</Label>
-                <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}><SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
+                <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v, templateId: "" })}><SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{JOB_TYPES.map((t) => <SelectItem key={t} value={t}>{JOB_TYPE_LABELS[t]}</SelectItem>)}</SelectContent></Select>
+              </div>
+              <div className="space-y-1 col-span-2"><Label>{typeShort(form.type)} template</Label>
+                <TemplatePicker jobType={form.type} value={form.templateId} onChange={(v) => setForm({ ...form, templateId: v })} />
               </div>
               <div className="space-y-1"><Label>Priority</Label>
                 <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}><SelectTrigger><SelectValue /></SelectTrigger>
@@ -363,7 +368,7 @@ export default function JobPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-muted-foreground" data-testid="text-job-id">{job.id}</span>
-            <Badge variant="outline">{job.type ?? "Job"}</Badge>
+            <Badge variant="outline">{job.type ? typeShort(job.type) : "Job"}</Badge>
             <Badge variant="outline" className={cn(job.priority === "Critical" && "border-red-500 text-red-600", job.priority === "High" && "border-orange-500 text-orange-600")}>{job.priority}</Badge>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight mt-1">{job.title}</h1>
@@ -410,6 +415,8 @@ export default function JobPage() {
           )}
         </CardContent>
       </Card>
+
+      <ChecklistCard job={job} />
 
       <div className="grid gap-6 xl:grid-cols-2 mb-6">
         <TimeCard job={job} canBookForOthers={isLead} />

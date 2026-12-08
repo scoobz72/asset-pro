@@ -13,6 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { JOB_TYPES, JOB_TYPE_LABELS, JOB_TYPE_SHORT } from "@shared/constants";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Templates() {
@@ -34,9 +36,9 @@ export default function Templates() {
   const [formType, setFormType] = useState("Planned");
   const [formDescription, setFormDescription] = useState("");
   const [formSteps, setFormSteps] = useState([
-    { id: 1, text: "Describe the task...", required: true },
-    { id: 2, text: "Describe the task...", required: true },
-    { id: 3, text: "Describe the task...", required: true },
+    { id: 1, text: "", required: true },
+    { id: 2, text: "", required: true },
+    { id: 3, text: "", required: true },
   ]);
   const [formSignOffs, setFormSignOffs] = useState<string[]>([]);
 
@@ -47,9 +49,9 @@ export default function Templates() {
     setFormType("Planned");
     setFormDescription("");
     setFormSteps([
-      { id: 1, text: "Describe the task...", required: true },
-      { id: 2, text: "Describe the task...", required: true },
-      { id: 3, text: "Describe the task...", required: true },
+      { id: 1, text: "", required: true },
+      { id: 2, text: "", required: true },
+      { id: 3, text: "", required: true },
     ]);
     setFormSignOffs([]);
     setUploadedFile(null);
@@ -66,10 +68,14 @@ export default function Templates() {
     setEditOpen(true);
   };
 
+  /** Blank steps are dropped and the rest renumbered. */
+  const cleanSteps = () => formSteps.filter((st) => st.text.trim()).map((st, i) => ({ ...st, id: i + 1, text: st.text.trim() }));
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+
   const handleCreate = () => {
     const id = `TPL-${String(Date.now()).slice(-4)}`;
     createTemplate.mutate(
-      { id, name: formName, type: formType, description: formDescription, steps: formSteps, signOffs: formSignOffs },
+      { id, name: formName, type: formType, description: formDescription, steps: cleanSteps(), signOffs: formSignOffs },
       {
         onSuccess: () => {
           toast({ title: "Template created", description: `${formName} has been created.` });
@@ -86,7 +92,7 @@ export default function Templates() {
   const handleUpdate = () => {
     if (!editingTemplate) return;
     updateTemplate.mutate(
-      { id: editingTemplate.id, data: { name: formName, type: formType, description: formDescription, steps: formSteps, signOffs: formSignOffs } },
+      { id: editingTemplate.id, data: { name: formName, type: formType, description: formDescription, steps: cleanSteps(), signOffs: formSignOffs } },
       {
         onSuccess: () => {
           toast({ title: "Template updated", description: `${formName} has been updated.` });
@@ -159,7 +165,8 @@ export default function Templates() {
   };
 
   const filteredTemplates = (templates as any[]).filter((t: any) =>
-    matchesSearch(searchQuery, t.id, t.name, t.type, t.description)
+    (typeFilter === "all" || t.type === typeFilter) &&
+    matchesSearch(searchQuery, t.id, t.name, t.type, JOB_TYPE_SHORT[t.type as keyof typeof JOB_TYPE_SHORT], t.description)
   );
 
   const renderFormFields = () => (
@@ -170,22 +177,22 @@ export default function Templates() {
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="type">Template Type</Label>
-        <div className="flex gap-4">
-          <label className={cn("flex items-center gap-2 border rounded-md p-3 flex-1 cursor-pointer hover:bg-muted/50", formType === "Planned" && "border-primary bg-primary/5")}>
-            <input type="radio" name="type" className="accent-primary" checked={formType === "Planned"} onChange={() => setFormType("Planned")} />
-            <div>
-              <div className="font-medium">Planned Maintenance</div>
-              <div className="text-xs text-muted-foreground">Specific steps for preventative work</div>
-            </div>
-          </label>
-          <label className={cn("flex items-center gap-2 border rounded-md p-3 flex-1 cursor-pointer hover:bg-muted/50", formType === "Breakdown" && "border-primary bg-primary/5")}>
-            <input type="radio" name="type" className="accent-primary" checked={formType === "Breakdown"} onChange={() => setFormType("Breakdown")} />
-            <div>
-              <div className="font-medium">Breakdown</div>
-              <div className="text-xs text-muted-foreground">Generic protocol for unexpected failures</div>
-            </div>
-          </label>
+        <Label htmlFor="type">Job type</Label>
+        <p className="text-xs text-muted-foreground -mt-1">Jobs of this type can use this template.</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {([
+            ["Planned", "Preventative steps for planned maintenance"],
+            ["Breakdown", "Fault-finding and repair for failures"],
+            ["Request", "Standard steps for work requests"],
+          ] as const).map(([value, hint]) => (
+            <label key={value} className={cn("flex items-center gap-2 border rounded-md p-3 cursor-pointer hover:bg-muted/50", formType === value && "border-primary bg-primary/5")}>
+              <input type="radio" name="type" className="accent-primary" checked={formType === value} onChange={() => setFormType(value)} data-testid={`radio-template-type-${value}`} />
+              <div>
+                <div className="font-medium">{JOB_TYPE_LABELS[value]}</div>
+                <div className="text-xs text-muted-foreground">{hint}</div>
+              </div>
+            </label>
+          ))}
         </div>
       </div>
 
@@ -266,6 +273,7 @@ export default function Templates() {
                     setFormSteps(newSteps);
                   }}
                   className="h-8"
+                  placeholder="Describe the task..."
                   data-testid={`input-step-${step.id}`}
                 />
                 <div className="flex items-center gap-2">
@@ -362,7 +370,15 @@ export default function Templates() {
         </div>
       </div>
 
-      <div className="flex items-center py-4 gap-2">
+      <div className="flex flex-col md:flex-row md:items-center py-4 gap-3">
+        <Tabs value={typeFilter} onValueChange={setTypeFilter}>
+          <TabsList>
+            <TabsTrigger value="all">All ({(templates as any[]).length})</TabsTrigger>
+            {JOB_TYPES.map((t) => (
+              <TabsTrigger key={t} value={t} data-testid={`tab-templates-${t}`}>{JOB_TYPE_SHORT[t]} ({(templates as any[]).filter((x: any) => x.type === t).length})</TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input placeholder="Search templates..." className="pl-9" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} data-testid="input-search-templates" />
@@ -397,9 +413,10 @@ export default function Templates() {
               <CardHeader className="pb-3">
                 <div className="flex justify-between items-start">
                   <Badge variant={template.type === "Breakdown" ? "destructive" : "default"} className={cn(
-                    template.type === "Breakdown" ? "bg-orange-500 hover:bg-orange-600" : "bg-blue-500 hover:bg-blue-600"
+                    template.type === "Breakdown" ? "bg-orange-500 hover:bg-orange-600"
+                      : template.type === "Request" ? "bg-violet-500 hover:bg-violet-600" : "bg-blue-500 hover:bg-blue-600"
                   )} data-testid={`badge-type-${template.id}`}>
-                    {template.type}
+                    {JOB_TYPE_LABELS[template.type as keyof typeof JOB_TYPE_LABELS] ?? template.type}
                   </Badge>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

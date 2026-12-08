@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { HOME_CURRENCY, formatMoney } from "@shared/constants";
+import { HOME_CURRENCY, JOB_TYPE_SHORT, formatMoney } from "@shared/constants";
 import { cn } from "@/lib/utils";
 import {
   Btn, Card, Chip, Field, Icon, Screen, Sheet, Spinner, TopBar, enc, fmtClock, fmtDate, inputCls, patch, post,
@@ -17,6 +17,9 @@ type JobRecord = {
   parts: { id: string; partId: string; partName: string | null; type: string; quantity: number; value: string | null }[];
   purchaseOrders: { id: string; vendor: string; status: string; currency: string; total: string }[];
   totals: { hours: number; labourCost: number | null; partsCost: number };
+  templateName: string | null;
+  checklist: { id: number; text: string; required: boolean; done: boolean; doneBy: string | null; doneAt: string | null }[];
+  signOffs: { role: string; signedBy: string | null; signedAt: string | null }[];
 };
 
 const fmt = (n: number) => formatMoney(n, HOME_CURRENCY).replace(` ${HOME_CURRENCY}`, "");
@@ -87,6 +90,12 @@ export default function MobileJob() {
     if (ok !== undefined) { setNote(""); setSheet(null); refresh(); navigate("/m"); }
   };
   const returnOne = (partId: string) => run(() => post("/api/stock/movements", { partId, type: "Return to Stores", quantity: 1, jobId: job.id }), "Returned 1 to stores").then(refresh);
+  const tick = (stepId: number, isDone: boolean) => run(() => post(`${base}/checklist/${stepId}`, { done: isDone })).then(refresh);
+  const sign = (role: string, signed: boolean) => run(() => post(`${base}/sign-offs`, { role, signed }), signed ? `Signed off as ${role}` : undefined).then(refresh);
+  const steps = Array.isArray(job.checklist) ? job.checklist : [];
+  const signs = Array.isArray(job.signOffs) ? job.signOffs : [];
+  const openRequired = steps.filter((st) => st.required && !st.done).length;
+  const unsigned = signs.filter((sg) => !sg.signedBy).length;
   const takeIt = () => me && run(() => patch(base, { assigneeId: me.id }), "Assigned to you").then(refresh);
 
   return (
@@ -97,7 +106,7 @@ export default function MobileJob() {
             right={<Link href={`/jobs/${enc(job.id)}`} aria-label="Open on full site" className="size-11 flex items-center justify-center"><Icon name="desktop" /></Link>} />
           <div className="px-5 pb-4 flex flex-col gap-1.5">
             <div className="flex flex-wrap gap-1.5">
-              <Chip tone={job.type === "Planned" ? "blue" : priorityTone(job.priority)}>{job.type ?? "Job"} · {job.priority}</Chip>
+              <Chip tone={job.type === "Planned" ? "blue" : priorityTone(job.priority)}>{job.type ? (JOB_TYPE_SHORT[job.type as keyof typeof JOB_TYPE_SHORT] ?? job.type) : "Job"} · {job.priority}</Chip>
               <Chip tone={statusTone(job.status)}>{job.status}</Chip>
               {job.dueDate && <Chip tone="grey">Due {fmtDate(job.dueDate)}</Chip>}
             </div>
@@ -158,6 +167,36 @@ export default function MobileJob() {
               ))}
               <Btn variant="soft" className="px-0 text-sm" onClick={() => { setHours("1"); setWorkDate(ukToday()); setSheet("hours"); }}>Other</Btn>
             </div>
+          </Card>
+        )}
+
+        {(steps.length > 0 || signs.length > 0) && (
+          <Card aria-label="Checklist" className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-[15px] font-bold">Checklist</h2>
+              <span className="text-xs text-[#4B5E73]">{steps.filter((st) => st.done).length}/{steps.length} done</span>
+            </div>
+            {job.templateName && <p className="text-xs text-[#4B5E73] -mt-1">{job.templateName}</p>}
+            {steps.map((st) => (
+              <label key={st.id} className={cn("flex items-start gap-3 min-h-12 border-t border-[#E5EAF0] pt-2", st.done && "text-[#4B5E73]")}>
+                <input type="checkbox" className="size-6 mt-0.5 accent-[#102A45] shrink-0" checked={st.done} disabled={busy || done}
+                  onChange={(e) => tick(st.id, e.target.checked)} />
+                <span className="text-sm flex-1">
+                  <span className={cn(st.done && "line-through")}>{st.id}. {st.text}</span>
+                  {st.required && !st.done && <span className="ml-1.5"><Chip tone="amber">Required</Chip></span>}
+                  {st.done && st.doneBy && <span className="block text-xs">{st.doneBy}</span>}
+                </span>
+              </label>
+            ))}
+            {signs.length > 0 && <h3 className="text-sm font-bold mt-2">Sign-offs</h3>}
+            {signs.map((sg) => (
+              <div key={sg.role} className="flex items-center justify-between gap-3 border-t border-[#E5EAF0] pt-2">
+                <span className="text-sm min-w-0">{sg.role}<span className="block text-xs text-[#4B5E73]">{sg.signedBy ? `Signed by ${sg.signedBy}` : "Not signed"}</span></span>
+                {!done && (sg.signedBy
+                  ? <Btn variant="ghost" className="text-sm" disabled={busy} onClick={() => sign(sg.role, false)}>Clear</Btn>
+                  : <Btn variant="soft" className="text-sm" disabled={busy || openRequired > 0} onClick={() => sign(sg.role, true)}>Sign</Btn>)}
+              </div>
+            ))}
           </Card>
         )}
 
@@ -255,10 +294,17 @@ export default function MobileJob() {
 
       <Sheet open={sheet === "complete"} onClose={() => setSheet(null)} title="Complete job">
         <div className="flex flex-col gap-4">
+          {(openRequired > 0 || unsigned > 0) && (
+            <p className="text-sm rounded-xl bg-[#FDE2E2] text-[#9B1C1C] p-3">
+              {openRequired > 0 ? `${openRequired} required checklist step${openRequired === 1 ? "" : "s"} still to tick` : ""}
+              {openRequired > 0 && unsigned > 0 ? " and " : ""}
+              {unsigned > 0 ? `${unsigned} sign-off${unsigned === 1 ? "" : "s"} still needed` : ""}. The job can't be completed until then.
+            </p>
+          )}
           {here && <p className="text-sm rounded-xl bg-[#FEF3C7] text-[#78350F] p-3">Your timer will stop and book {bookH} h first.</p>}
           {job.totals.hours === 0 && !here && <p className="text-sm rounded-xl bg-[#FEF3C7] text-[#78350F] p-3">No time is booked on this job. Add your hours first so utilisation is right.</p>}
           <Field label="Closing note (optional)"><textarea className={textareaCls} rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} placeholder="Fault found, fix, and anything to watch" /></Field>
-          <Btn className="h-12" disabled={busy} onClick={complete}><Icon name="check" className="text-[#F59E0B]" strokeWidth={2.8} /> Complete</Btn>
+          <Btn className="h-12" disabled={busy || openRequired > 0 || unsigned > 0} onClick={complete}><Icon name="check" className="text-[#F59E0B]" strokeWidth={2.8} /> Complete</Btn>
         </div>
       </Sheet>
     </Screen>
