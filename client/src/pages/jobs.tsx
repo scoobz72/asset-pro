@@ -3,6 +3,7 @@ import { matchesSearch, useSearchParam } from "@/lib/search";
 import { Link } from "wouter";
 import { useState } from "react";
 import { useJobs, useUsers, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
+import { AssetPicker } from "@/components/AssetPicker";
 import { 
   Table, 
   TableBody, 
@@ -236,18 +237,11 @@ export default function Jobs() {
                     data-testid="input-job-title"
                   />
                 </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="asset" className="text-right">Asset</Label>
-                  <Select value={newAssetId} onValueChange={setNewAssetId}>
-                    <SelectTrigger className="col-span-3" data-testid="select-job-asset">
-                      <SelectValue placeholder="Select asset" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {assetsList.map(asset => (
-                        <SelectItem key={asset.id} value={asset.id}>{asset.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-4 items-start gap-4">
+                  <Label className="text-right pt-2.5">Asset</Label>
+                  <div className="col-span-3">
+                    <AssetPicker value={newAssetId || null} onChange={(v) => setNewAssetId(v ?? "")} testId="select-job-asset" />
+                  </div>
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="jobType" className="text-right">Type</Label>
@@ -452,18 +446,11 @@ export default function Jobs() {
                 data-testid="input-edit-job-title"
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-asset" className="text-right">Asset</Label>
-              <Select value={editAssetId} onValueChange={setEditAssetId}>
-                <SelectTrigger className="col-span-3" data-testid="select-edit-job-asset">
-                  <SelectValue placeholder="Select asset" />
-                </SelectTrigger>
-                <SelectContent>
-                  {assetsList.map(asset => (
-                    <SelectItem key={asset.id} value={asset.id}>{asset.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-4 items-start gap-4">
+              <Label className="text-right pt-2.5">Asset</Label>
+              <div className="col-span-3">
+                <AssetPicker value={editAssetId || null} onChange={(v) => setEditAssetId(v ?? "")} testId="select-edit-job-asset" />
+              </div>
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="edit-type" className="text-right">Type</Label>

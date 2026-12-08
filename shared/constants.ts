@@ -5,6 +5,26 @@
 export const LOCATION_TYPES = ["Building", "Production area", "Line", "Room", "Other"] as const;
 export const ASSET_STATUSES = ["Operational", "Maintenance", "Down", "In Storage", "Loaned Out"] as const;
 export const CRITICALITIES = ["A", "B", "C"] as const;
+/** Kinds of file that can be attached to an asset. */
+export const DOCUMENT_KINDS = ["Drawing", "Manual", "Certificate", "Document"] as const;
+/** File types an asset document may be (by extension) and how they are served. */
+export const DOCUMENT_TYPES: Record<string, { mime: string; inline: boolean }> = {
+  pdf: { mime: "application/pdf", inline: true },
+  png: { mime: "image/png", inline: true },
+  jpg: { mime: "image/jpeg", inline: true },
+  jpeg: { mime: "image/jpeg", inline: true },
+  gif: { mime: "image/gif", inline: true },
+  webp: { mime: "image/webp", inline: true },
+  dwg: { mime: "application/acad", inline: false },
+  dxf: { mime: "application/dxf", inline: false },
+  doc: { mime: "application/msword", inline: false },
+  docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", inline: false },
+  xls: { mime: "application/vnd.ms-excel", inline: false },
+  xlsx: { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", inline: false },
+  txt: { mime: "text/plain", inline: false },
+  csv: { mime: "text/csv", inline: false },
+};
+export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 export const PART_UNITS = ["pcs", "m", "mm", "L", "ml", "kg", "g", "box", "pack", "set", "pair", "roll"] as const;
 
 /**

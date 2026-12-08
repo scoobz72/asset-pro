@@ -238,7 +238,7 @@ async function assetSummary(companyId: number, a: typeof assets.$inferSelect, ac
     .where(and(eq(assetAudits.companyId, companyId), eq(assetAudits.assetId, a.id), inArray(assetAudits.status, ["Pending", "Scheduled"])));
   const audit = audits.find((x) => sameName(x.assignedTo, actor.name)) ?? (isLead(actor.role) ? audits[0] : undefined);
   return {
-    id: a.id, name: a.name, status: a.status, criticality: a.criticality, category: a.category,
+    id: a.id, name: a.name, status: a.status, criticality: a.criticality, category: a.category, subCategory: a.subCategory,
     manufacturer: a.manufacturer, model: a.model, serialNumber: a.serialNumber,
     locationId: a.locationId, locationName: loc?.name ?? null,
     openJobs, audit: audit ? { id: audit.id, expectedLocation: audit.expectedLocation, scheduledDate: audit.scheduledDate } : null,

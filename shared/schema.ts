@@ -115,6 +115,7 @@ export const assets = pgTable("assets", {
   lastService: text("last_service"),
   image: text("image"),
   category: text("category"),
+  subCategory: text("sub_category"),
   manufacturer: text("manufacturer"),
   model: text("model"),
   serialNumber: text("serial_number"),
@@ -127,6 +128,39 @@ export const assets = pgTable("assets", {
   foreignKey({ name: "assets_location_fk", columns: [t.companyId, t.locationId], foreignColumns: [locations.companyId, locations.id] }),
   foreignKey({ name: "assets_parent_fk", columns: [t.companyId, t.parentAssetId], foreignColumns: [t.companyId, t.id] }),
 ]);
+
+/**
+ * Uploaded files (drawings, manuals, certificates). The bytes live on disk under FILES_DIR
+ * (server/documents.ts); one file can be linked to many assets through asset_documents,
+ * e.g. the same drawing shared by every asset of the same category and sub-category.
+ */
+export const documents = pgTable("documents", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  companyId: companyId(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  storageKey: text("storage_key").notNull(),
+  uploadedByName: text("uploaded_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("documents_company_idx").on(t.companyId)]);
+
+export const assetDocuments = pgTable("asset_documents", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  companyId: companyId(),
+  assetId: text("asset_id").notNull(),
+  documentId: integer("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  kind: text("kind").notNull().default("Document"),
+  addedByName: text("added_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ name: "asset_documents_asset_fk", columns: [t.companyId, t.assetId], foreignColumns: [assets.companyId, assets.id] }).onDelete("cascade"),
+  unique("asset_documents_asset_document_key").on(t.companyId, t.assetId, t.documentId),
+  index("asset_documents_document_idx").on(t.documentId),
+]);
+export type AssetDocument = typeof assetDocuments.$inferSelect;
+export type DocumentFile = typeof documents.$inferSelect;
 
 export const assetParts = pgTable("asset_parts", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),

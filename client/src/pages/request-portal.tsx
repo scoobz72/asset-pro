@@ -1,6 +1,7 @@
 import Layout from "@/components/Layout";
 import { useEffect, useMemo, useState } from "react";
 import { useMaintenanceRequests, useAssets, useJobs, useUsers } from "@/hooks/use-data";
+import { AssetPicker } from "@/components/AssetPicker";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -297,13 +298,7 @@ export default function RequestPortal() {
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Asset (optional)</Label>
-                  <Select value={assetId ?? "__none__"} onValueChange={(v) => setAssetId(v === "__none__" ? null : v)}>
-                    <SelectTrigger data-testid="select-request-asset"><SelectValue placeholder="Select asset" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Not sure / none</SelectItem>
-                      {(assets as any[]).map((a: any) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <AssetPicker value={assetId} onChange={setAssetId} noneLabel="Not sure / none" testId="select-request-asset" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="input-area">Area / Line</Label>

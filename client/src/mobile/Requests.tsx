@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { useAssets, useUsers } from "@/hooks/use-data";
+import { useAssets, useLocations, useUsers } from "@/hooks/use-data";
 import { matchesSearch } from "@/lib/search";
 import { JOB_PRIORITIES, JOB_TYPES, URGENCY_PRIORITY } from "@shared/constants";
 import { cn } from "@/lib/utils";
@@ -32,7 +32,19 @@ export function ReportFault() {
   useEffect(() => { if (stopped) setUrgency("High"); }, [stopped]);
   useEffect(() => { if (asset?.locationName && !area) setArea(asset.locationName); }, [asset?.locationName]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const found = useMemo(() => (assets as any[]).filter((a) => matchesSearch(q, a.id, a.name, a.serialNumber, a.locationId)).slice(0, 30), [assets, q]);
+  const { data: locations = [] } = useLocations();
+  const [lineId, setLineId] = useState("");
+  // Lines first, then other areas, so engineers can narrow the list to the line they're on.
+  const lines = useMemo(() => [...(locations as any[])].sort((a, b) =>
+    (a.type === "Line" ? 0 : 1) - (b.type === "Line" ? 0 : 1) || String(a.name).localeCompare(String(b.name))), [locations]);
+  const found = useMemo(() => {
+    const byId = new Map((assets as any[]).map((a) => [a.id, a]));
+    // An asset is on a line if its own location is that line, or its parent machine's is.
+    const onLine = (a: any) => !lineId || a.locationId === lineId || (a.parentAssetId && byId.get(a.parentAssetId)?.locationId === lineId);
+    return (assets as any[]).filter((a) => onLine(a) && matchesSearch(q, a.id, a.name, a.serialNumber, a.locationId))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+      .slice(0, lineId ? 200 : 30);
+  }, [assets, q, lineId]);
 
   const send = async () => {
     const description = [stopped ? "LINE STOPPED: production can't run until this is fixed." : null, detail.trim() || null].filter(Boolean).join("\n\n") || null;
@@ -95,6 +107,11 @@ export function ReportFault() {
             <input className={inputCls} autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, ID or serial" />
             <Link href="/m/scan" aria-label="Scan asset tag" className="size-12 shrink-0 rounded-xl bg-[#102A45] text-[#F59E0B] flex items-center justify-center"><Icon name="scan" /></Link>
           </div>
+          <select className={inputCls} value={lineId} onChange={(e) => setLineId(e.target.value)} aria-label="Line or area">
+            <option value="">All lines and areas</option>
+            {lines.map((l: any) => <option key={l.id} value={l.id}>{l.name}{l.type && l.type !== "Line" ? ` (${l.type})` : ""}</option>)}
+          </select>
+          {lineId && <p className="text-xs text-[#4B5E73] px-1">{found.length} asset{found.length === 1 ? "" : "s"} on this line</p>}
           <button type="button" onClick={() => { setAssetId(""); setPicking(false); }} className="text-left min-h-12 px-3 rounded-xl bg-[#F4F6F9] text-sm">No asset (general fault)</button>
           {found.map((a) => (
             <button key={a.id} type="button" onClick={() => { setAssetId(a.id); setArea(""); setPicking(false); }} className="text-left min-h-12 px-3 py-2 rounded-xl bg-[#F4F6F9]">

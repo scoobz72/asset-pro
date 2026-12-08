@@ -107,6 +107,13 @@ Waiting-list sign-ups from the home page are saved (Companies page) and emailed 
 If an email can't be sent, the sign-up is still saved and the reason is in
 `pm2 logs assetpro`.
 
+## Asset documents and drawings
+
+Files uploaded on an asset (Assets → ⋮ → Documents & drawings) are stored in
+`~/assetpro-files` (or `FILES_DIR` in `.env`), one folder per company, and are included
+in `deploy/backup.sh`. Uploads are limited to 25 MB, so the nginx site needs
+`client_max_body_size 30m;` (see `deploy/nginx-assetpro.conf`).
+
 ## Search engines
 
 - `client/public/robots.txt` and `client/public/sitemap.xml` list the public pages; add new

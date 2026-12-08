@@ -5,7 +5,7 @@ import { useLocations } from "@/hooks/use-data";
 import { Btn, Card, Chip, Empty, Field, Icon, Screen, Sheet, Spinner, TopBar, enc, inputCls, patch, priorityTone, refreshMobile, statusTone, textareaCls, useRun } from "./ui";
 
 export type AssetSummary = {
-  id: string; name: string; status: string; criticality: string | null; category: string | null;
+  id: string; name: string; status: string; criticality: string | null; category: string | null; subCategory?: string | null;
   manufacturer: string | null; model: string | null; serialNumber: string | null; locationId: string | null; locationName: string | null;
   openJobs: { id: string; title: string; status: string; priority: string }[];
   audit: { id: string; expectedLocation: string | null; scheduledDate: string | null } | null;
@@ -73,12 +73,13 @@ export default function MobileAsset() {
   const id = decodeURIComponent(raw ?? "");
   const { data: asset, isLoading } = useAssetSummary(id);
   const { data: common = [] } = useQuery<{ id: string; name: string; stock: number; unit: string; timesUsed: number }[]>({ queryKey: ["/api/assets", enc(id), "common-parts"], enabled: !!asset });
+  const { data: docs = [] } = useQuery<{ linkId: number; documentId: number; title: string; kind: string; filename: string; sizeBytes: number }[]>({ queryKey: ["/api/assets", enc(id), "documents"], enabled: !!asset });
 
   if (isLoading) return <Screen header={<TopBar title="Asset" back="/m" />}><Spinner /></Screen>;
   if (!asset) return <Screen header={<TopBar title="Asset" back="/m" />}><Empty icon="search" title={`No asset ${id}`}>Check the tag, or try typing the code on the Scan screen.</Empty></Screen>;
 
   const facts = [
-    ["Location", asset.locationName ?? asset.locationId], ["Category", asset.category], ["Make", asset.manufacturer],
+    ["Location", asset.locationName ?? asset.locationId], ["Category", asset.category], ["Sub-category", asset.subCategory], ["Make", asset.manufacturer],
     ["Model", asset.model], ["Serial", asset.serialNumber],
   ].filter(([, v]) => v) as [string, string][];
 
@@ -106,6 +107,22 @@ export default function MobileAsset() {
             </Link>
           ))}
         </Card>
+
+        {docs.length > 0 && (
+          <Card className="flex flex-col gap-2">
+            <h2 className="text-[15px] font-bold">Documents &amp; drawings ({docs.length})</h2>
+            {docs.map((d) => (
+              <a key={d.linkId} href={`/api/documents/${d.documentId}/file`} target="_blank" rel="noopener"
+                className="flex items-center gap-3 border-t border-[#E5EAF0] pt-2 min-h-11">
+                <Icon name={d.kind === "Drawing" ? "drawing" : "file"} className="text-[#1D4ED8] shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold truncate">{d.title}</span>
+                  <span className="text-xs text-[#4B5E73]">{d.kind} · {d.filename.split(".").pop()?.toUpperCase()} · {d.sizeBytes >= 1048576 ? `${(d.sizeBytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(d.sizeBytes / 1024))} KB`}</span>
+                </span>
+              </a>
+            ))}
+          </Card>
+        )}
 
         {common.length > 0 && (
           <Card className="flex flex-col gap-2">

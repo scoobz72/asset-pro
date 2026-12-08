@@ -109,6 +109,8 @@ const paths: Record<string, ReactNode> = {
   logout: <><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
   list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  file: <><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
+  drawing: <><path d="M3 21l3-1 11-11-2-2L4 18z" /><path d="m14 6 2-2 4 4-2 2" /></>,
 };
 
 export function Icon({ name, className, strokeWidth = 2 }: { name: keyof typeof paths | string; className?: string; strokeWidth?: number }) {

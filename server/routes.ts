@@ -17,6 +17,7 @@ import {
 import { myDay, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
 import { jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
+import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods,
@@ -456,8 +457,11 @@ export async function registerRoutes(
   });
   app.delete("/api/assets/:id", requirePrivileged, async (req, res) => {
     await storage.deleteAsset(companyOf(req), String(req.params.id));
+    // The asset's document links went with it; delete files no other asset uses.
+    await removeOrphanDocuments(companyOf(req));
     res.status(204).end();
   });
+  registerDocumentRoutes(app);
   app.get("/api/asset-parts", async (req, res) => {
     res.json(await storage.getAllAssetParts(companyOf(req)));
   });

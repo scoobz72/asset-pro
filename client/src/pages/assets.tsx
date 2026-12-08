@@ -24,6 +24,7 @@ import {
   Calendar,
   Image as ImageIcon,
   Edit2,
+  FileText,
   Wrench,
   Check,
   FolderTree,
@@ -64,6 +65,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { useState } from "react";
 import { ASSET_STATUSES, CRITICALITIES } from "@shared/constants";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { AssetDocumentsDialog } from "@/components/AssetDocuments";
 import { useToast } from "@/hooks/use-toast";
 import { Label } from "@/components/ui/label";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -127,7 +129,7 @@ function AssetPartsInfo({ assetId, links, inventoryData, compact = false }: {
   );
 }
 
-const OPTIONAL_ASSET_FIELDS = ["category", "manufacturer", "model", "serialNumber", "criticality", "installDate", "parentAssetId", "locationId"] as const;
+const OPTIONAL_ASSET_FIELDS = ["category", "subCategory", "manufacturer", "model", "serialNumber", "criticality", "installDate", "parentAssetId", "locationId"] as const;
 
 /** Blank optional fields are sent as null, so the server never sees "" for a date or a link. */
 function cleanAsset<T extends Record<string, any>>(asset: T): T {
@@ -154,6 +156,10 @@ function AssetDetailFields({ value, onChange, assets, prefix }: {
         <div className="space-y-2">
           <Label>Category</Label>
           <Input data-testid={`${prefix}-category`} placeholder="e.g. Conveyor" value={value.category ?? ""} onChange={(e) => set("category", e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <Label>Sub-category</Label>
+          <Input data-testid={`${prefix}-sub-category`} placeholder="e.g. Belt conveyor" value={value.subCategory ?? ""} onChange={(e) => set("subCategory", e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label>Criticality</Label>
@@ -238,7 +244,7 @@ function HealthBar({ asset, compact = false }: { asset: any; compact?: boolean }
   );
 }
 
-function AssetMenu({ asset, onEdit, onMove, onDelete }: { asset: any; onEdit: () => void; onMove: () => void; onDelete: () => void }) {
+function AssetMenu({ asset, onEdit, onMove, onDelete, onDocuments }: { asset: any; onEdit: () => void; onMove: () => void; onDelete: () => void; onDocuments: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -254,6 +260,9 @@ function AssetMenu({ asset, onEdit, onMove, onDelete }: { asset: any; onEdit: ()
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onMove}>
           <MapPin className="mr-2 size-4" /> Move Location
+        </DropdownMenuItem>
+        <DropdownMenuItem data-testid={`menu-documents-${asset.id}`} onClick={onDocuments}>
+          <FileText className="mr-2 size-4" /> Documents &amp; drawings
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem data-testid={`menu-delete-${asset.id}`} className="text-red-600" onClick={onDelete}>
@@ -282,10 +291,11 @@ export default function Assets() {
     try { localStorage.setItem("assets.view", mode); } catch { /* storage unavailable */ }
   };
   const [movingAsset, setMovingAsset] = useState<any>(null);
+  const [docsAsset, setDocsAsset] = useState<any>(null);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<any>(null);
-  const emptyAsset = { id: "", name: "", locationId: "", status: "Operational", health: 100, category: "", manufacturer: "", model: "", serialNumber: "", criticality: null as string | null, installDate: "", parentAssetId: null as string | null };
+  const emptyAsset = { id: "", name: "", locationId: "", status: "Operational", health: 100, category: "", subCategory: "", manufacturer: "", model: "", serialNumber: "", criticality: null as string | null, installDate: "", parentAssetId: null as string | null };
   const [newAsset, setNewAsset] = useState(emptyAsset);
   const { data: currentUser } = useCurrentUser();
   const { toast } = useToast();
@@ -365,7 +375,7 @@ export default function Assets() {
 
   const filteredAssets = (assets as any[]).filter((asset: any) => {
     return matchesSearch(searchQuery, asset.id, asset.name, asset.locationId, asset.locationId ? getLocationName(asset.locationId) : null,
-      asset.category, asset.manufacturer, asset.model, asset.serialNumber, asset.status, asset.criticality, asset.parentAssetId);
+      asset.category, asset.subCategory, asset.manufacturer, asset.model, asset.serialNumber, asset.status, asset.criticality, asset.parentAssetId);
   });
 
   if (assetsLoading) {
@@ -569,14 +579,14 @@ export default function Assets() {
                       {asset.criticality && <Badge variant="secondary" className="text-xs" title="Criticality">Crit. {asset.criticality}</Badge>}
                     </div>
                     <div className="absolute top-1 right-1">
-                      <AssetMenu asset={asset} onEdit={() => { setEditingAsset({ ...asset }); setEditDialogOpen(true); }} onMove={() => setMovingAsset(asset)} onDelete={() => handleDeleteAsset(asset.id)} />
+                      <AssetMenu asset={asset} onEdit={() => { setEditingAsset({ ...asset }); setEditDialogOpen(true); }} onMove={() => setMovingAsset(asset)} onDelete={() => handleDeleteAsset(asset.id)} onDocuments={() => setDocsAsset(asset)} />
                     </div>
                   </div>
                   <CardHeader className="p-4 pb-2 space-y-1">
                     <CardTitle className="text-base leading-snug line-clamp-2" data-testid={`text-asset-name-${asset.id}`}>{asset.name}</CardTitle>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span className="font-mono" data-testid={`text-asset-id-${asset.id}`}>{asset.id}</span>
-                      {asset.category && <><span>·</span><span className="truncate">{asset.category}</span></>}
+                      {asset.category && <><span>·</span><span className="truncate">{[asset.category, asset.subCategory].filter(Boolean).join(" › ")}</span></>}
                     </div>
                   </CardHeader>
                   <CardContent className="p-4 pt-0 mt-auto space-y-3">
@@ -630,7 +640,7 @@ export default function Assets() {
                             <div className="text-xs text-muted-foreground">{[asset.manufacturer, asset.model].filter(Boolean).join(" ")}</div>
                           )}
                         </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm">{asset.category || <span className="text-muted-foreground">—</span>}</TableCell>
+                        <TableCell className="hidden md:table-cell text-sm">{asset.category ? [asset.category, asset.subCategory].filter(Boolean).join(" › ") : <span className="text-muted-foreground">—</span>}</TableCell>
                         <TableCell>
                           <button className="text-sm text-left hover:underline" onClick={() => setMovingAsset(asset)} title="Change location">
                             {getLocationName(asset.locationId)}
@@ -644,7 +654,7 @@ export default function Assets() {
                         </TableCell>
                         <TableCell className="hidden xl:table-cell text-sm">{asset.lastService || <span className="text-muted-foreground">—</span>}</TableCell>
                         <TableCell>
-                          <AssetMenu asset={asset} onEdit={() => { setEditingAsset({ ...asset }); setEditDialogOpen(true); }} onMove={() => setMovingAsset(asset)} onDelete={() => handleDeleteAsset(asset.id)} />
+                          <AssetMenu asset={asset} onEdit={() => { setEditingAsset({ ...asset }); setEditDialogOpen(true); }} onMove={() => setMovingAsset(asset)} onDelete={() => handleDeleteAsset(asset.id)} onDocuments={() => setDocsAsset(asset)} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -877,6 +887,7 @@ export default function Assets() {
           </Card>
         </TabsContent>
       </Tabs>
+      <AssetDocumentsDialog asset={docsAsset} open={!!docsAsset} onOpenChange={(o) => { if (!o) setDocsAsset(null); }} />
     </Layout>
   );
 }

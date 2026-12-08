@@ -134,6 +134,7 @@ export const TABS: TabSpec[] = [
       { header: "Name", key: "name", kind: "text", required: true, note: "Required", width: 30 },
       { header: "Location ID", key: "locationId", kind: "id", ref: "locations", note: "A Location ID", width: 14 },
       { header: "Category", key: "category", kind: "text", note: "e.g. Conveyor", width: 16 },
+      { header: "Sub Category", key: "subCategory", kind: "text", note: "e.g. Belt conveyor", width: 16 },
       { header: "Manufacturer", key: "manufacturer", kind: "text", note: "Optional", width: 16 },
       { header: "Model", key: "model", kind: "text", note: "Optional", width: 14 },
       { header: "Serial Number", key: "serialNumber", kind: "text", max: 100, note: "Optional", width: 16 },
