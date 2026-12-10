@@ -336,7 +336,14 @@ export default function Landing() {
             <a href="mailto:info@mycmms.co.uk" className="hover:text-foreground">info@mycmms.co.uk</a>
             <Link href="/login" className="hover:text-foreground">Sign in</Link>
           </nav>
-          <p>© {new Date().getFullYear()} myCMMS.co.uk</p>
+          <div className="mt-3 pt-5 border-t w-full max-w-xl flex flex-col items-center gap-2" data-testid="footer-company">
+            <a href="https://jhapphub.com" target="_blank" rel="noopener" aria-label="JHAPPHUB LTD website">
+              <img src="/jhapphub-logo.png" alt="JHAPPHUB" width={362} height={111} loading="lazy" decoding="async"
+                className="h-10 w-auto rounded-lg" />
+            </a>
+            <p>myCMMS is a product of JHAPPHUB LTD · Company number 17508587</p>
+            <p>© {new Date().getFullYear()} JHAPPHUB LTD</p>
+          </div>
         </div>
       </footer>
     </div>
