@@ -122,10 +122,16 @@ export async function askForReport(companyId: number, question: string, current:
   }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    console.error(`[report-ai] ${res.status} ${body.slice(0, 500)}`);
-    if (res.status === 401) throw new AiReportError("The AI service rejected the API key. Check ANTHROPIC_API_KEY.", 502);
-    if (res.status === 429) throw new AiReportError("The AI service is busy or the usage limit was reached. Try again shortly.", 503);
-    throw new AiReportError("The AI service couldn't answer that. Try rewording the question.", 502);
+    console.error(`[report-ai] ${res.status} model=${MODEL()} ${body.slice(0, 500)}`);
+    let detail = "";
+    try { detail = (JSON.parse(body) as { error?: { message?: string } }).error?.message ?? ""; } catch { /* not JSON */ }
+    const lower = detail.toLowerCase();
+    if (res.status === 401 || res.status === 403) throw new AiReportError("The AI service rejected the API key. Check ANTHROPIC_API_KEY in .env (no quotes or spaces) and restart.", 502);
+    if (lower.includes("credit balance")) throw new AiReportError("The Anthropic account has no credit available yet. Check Billing in the Anthropic console (new credit can take a few minutes to apply).", 502);
+    if (res.status === 404 || lower.includes("model")) throw new AiReportError(`The AI model "${MODEL()}" isn't available to this API key. Set ANTHROPIC_MODEL in .env to a model your account can use. (${detail.slice(0, 160)})`, 502);
+    if (res.status === 429) throw new AiReportError("The AI service is busy or a usage limit was reached. Try again shortly.", 503);
+    if (res.status === 529 || res.status >= 500) throw new AiReportError("The AI service is overloaded right now. Try again in a minute.", 503);
+    throw new AiReportError(`The AI service returned an error: ${detail.slice(0, 200) || `HTTP ${res.status}`}`, 502);
   }
   const data = await res.json() as { content?: { type: string; name?: string; input?: Record<string, unknown> }[] };
   const call = data.content?.find((c) => c.type === "tool_use" && c.name === "build_report");
