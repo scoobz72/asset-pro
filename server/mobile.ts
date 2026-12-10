@@ -6,8 +6,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
 import {
-  assets, assetAudits, bins, inventory, jobs, jobLabour, jobTimers, locations, maintenanceRequests,
-  purchaseOrders, shiftPatterns, absences, stockTransactions, TRIAGE_ROLES,
+  assets, assetAudits, bins, inventory, jobs, jobLabour, jobTimers, locations, maintenanceRequests, purchaseOrders, shiftPatterns, absences, stockTransactions, TRIAGE_ROLES, users,
 } from "@shared/schema";
 import { availableHours, type AbsenceSpan, type Pattern } from "./kpi/availability";
 import { addLabour, JobError } from "./jobs/records";
@@ -111,6 +110,29 @@ export async function stopTimer(companyId: number, actor: Actor, input: z.infer<
   }
   await db.delete(jobTimers).where(and(eq(jobTimers.companyId, companyId), eq(jobTimers.userId, actor.id)));
   return { booked };
+}
+
+/* ------------------------------------------------------------- open jobs board */
+
+/** Every unfinished job for the team board: unassigned first, then by priority and due date. */
+export async function openJobsBoard(companyId: number) {
+  const rows = await db.select({
+    id: jobs.id, title: jobs.title, status: jobs.status, priority: jobs.priority, type: jobs.type,
+    dueDate: jobs.dueDate, createdAt: jobs.createdAt, assetId: jobs.assetId, assetName: assets.name, locationName: locations.name,
+    assigneeId: jobs.assigneeId, assigneeName: users.name,
+  }).from(jobs)
+    .leftJoin(assets, and(eq(assets.companyId, jobs.companyId), eq(assets.id, jobs.assetId)))
+    .leftJoin(locations, and(eq(locations.companyId, assets.companyId), eq(locations.id, assets.locationId)))
+    .leftJoin(users, eq(users.id, jobs.assigneeId))
+    .where(and(eq(jobs.companyId, companyId), ne(jobs.status, "Completed")))
+    .orderBy(desc(jobs.createdAt))
+    .limit(500);
+  const today = ukToday();
+  const order = { Critical: 0, High: 1, Medium: 2, Low: 3 } as Record<string, number>;
+  return rows
+    .map((j) => ({ ...j, overdue: !!j.dueDate && String(j.dueDate).slice(0, 10) < today }))
+    .sort((a, b) => Number(!!a.assigneeId) - Number(!!b.assigneeId) || Number(b.overdue) - Number(a.overdue)
+      || (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || String(a.dueDate ?? "9").localeCompare(String(b.dueDate ?? "9")));
 }
 
 /* ------------------------------------------------------------- my day */

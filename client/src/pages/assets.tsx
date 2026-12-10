@@ -1,5 +1,5 @@
 import Layout from "@/components/Layout";
-import { matchesSearch, useSearchParam } from "@/lib/search";
+import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
 import { useQuery } from "@tanstack/react-query";
 import { useAssets, useLocations, useSites, useInventory, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { 
@@ -281,6 +281,8 @@ export default function Assets() {
   
   const [uploadedDrawing, setUploadedDrawing] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useSearchParam();
+  // ?status=down from the dashboard: assets that are down or in maintenance.
+  const [downOnly, setDownOnly] = useUrlFilter<string | null>("status", (raw) => (raw === "down" ? "down" : null));
   const { data: spareLinks = [] } = useAllSpares();
   // Tiles or one row per asset; remembered in this browser.
   const [viewMode, setViewMode] = useState<"tiles" | "rows">(() => {
@@ -374,6 +376,7 @@ export default function Assets() {
   };
 
   const filteredAssets = (assets as any[]).filter((asset: any) => {
+    if (downOnly && !["Down", "Maintenance"].includes(asset.status)) return false;
     return matchesSearch(searchQuery, asset.id, asset.name, asset.locationId, asset.locationId ? getLocationName(asset.locationId) : null,
       asset.category, asset.subCategory, asset.manufacturer, asset.model, asset.serialNumber, asset.status, asset.criticality, asset.parentAssetId);
   });
@@ -537,6 +540,11 @@ export default function Assets() {
           </TabsList>
           
           <div className="flex w-full sm:w-auto items-center gap-2">
+            {downOnly && (
+              <Button variant="secondary" size="sm" className="h-9 gap-1 shrink-0" onClick={() => setDownOnly(null)} title="Clear filter" data-testid="chip-assets-down">
+                Down or in maintenance ✕
+              </Button>
+            )}
             <div className="relative flex-1 sm:w-72">
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input data-testid="input-search-assets" placeholder="Search assets..." className="pl-9" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />

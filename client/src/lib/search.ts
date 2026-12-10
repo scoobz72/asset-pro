@@ -27,6 +27,15 @@ export function matchesSearch(query: string, ...fields: Searchable[]): boolean {
  * A page's search box, started from (and kept in step with) "?q=" in the address,
  * so the header search's "See all" opens the page already filtered.
  */
+/** A filter that starts from a URL parameter (e.g. ?status=Open from a dashboard link). */
+export function useUrlFilter<T>(name: string, parse: (raw: string | null) => T): [T, (v: T) => void] {
+  const search = useSearch();
+  const fromUrl = parse(new URLSearchParams(search).get(name));
+  const [value, setValue] = useState<T>(fromUrl);
+  useEffect(() => { setValue(fromUrl); }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [value, setValue];
+}
+
 export function useSearchParam(): [string, (v: string) => void] {
   const search = useSearch();
   const fromUrl = new URLSearchParams(search).get("q") ?? "";

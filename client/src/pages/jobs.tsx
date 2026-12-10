@@ -1,5 +1,5 @@
 import Layout from "@/components/Layout";
-import { matchesSearch, useSearchParam } from "@/lib/search";
+import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
 import { Link } from "wouter";
 import { useState } from "react";
 import { useJobs, useUsers, useTemplates, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
@@ -61,7 +61,10 @@ const FIELD_LABELS: Record<string, string> = {
 
 export default function Jobs() {
   const [searchTerm, setSearchTerm] = useSearchParam();
-  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const STATUSES = ["Not completed", "Open", "Scheduled", "In Progress", "Completed"];
+  const [statusFilter, setStatusFilter] = useUrlFilter<string | null>("status", (raw) => (raw && STATUSES.includes(raw) ? raw : null));
+  // ?within=7 (days): jobs completed — or, for other statuses, raised — in the last N days.
+  const [withinDays, setWithinDays] = useUrlFilter<string | null>("within", (raw) => (raw && /^\d{1,3}$/.test(raw) ? raw : null));
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<any>(null);
@@ -98,7 +101,13 @@ export default function Jobs() {
     const asset = assetsList.find((a) => a.id === job.assetId);
     const assignee = usersList.find((u) => u.id === job.assigneeId);
     const matchesStatus = !statusFilter ? true : statusFilter === "Not completed" ? job.status !== "Completed" : job.status === statusFilter;
-    return matchesStatus && matchesSearch(searchTerm, job.id, job.title, job.assetId, asset?.name, assignee?.name,
+    let matchesWithin = true;
+    if (withinDays) {
+      const since = Date.now() - Number(withinDays) * 86_400_000;
+      const when = statusFilter === "Completed" ? job.completedAt : job.createdAt;
+      matchesWithin = !!when && new Date(when).getTime() >= since;
+    }
+    return matchesStatus && matchesWithin && matchesSearch(searchTerm, job.id, job.title, job.assetId, asset?.name, assignee?.name,
       job.type, job.priority, job.status, job.description);
   });
 
@@ -122,7 +131,8 @@ export default function Jobs() {
       templateId: newTemplateId,
       priority: newPriority,
       status: "Open",
-      assigneeId: newAssigneeId ? parseInt(newAssigneeId) : null,
+      // "open" = deliberately left for any engineer to take from the mobile app.
+      assigneeId: newAssigneeId && newAssigneeId !== "open" ? parseInt(newAssigneeId) : null,
       dueDate: new Date().toISOString(),
     }, {
       onSuccess: (job: any) => {
@@ -305,11 +315,13 @@ export default function Jobs() {
                         <SelectValue placeholder="Assign technician" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="open">Unassigned – any engineer can take it</SelectItem>
                         {usersList.filter(u => u.role === "Technician").map(user => (
                           <SelectItem key={user.id} value={String(user.id)}>{user.name}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    {newAssigneeId === "open" && <p className="text-xs text-muted-foreground">Engineers see it under Open jobs in the mobile app and can take it.</p>}
                   </div>
                 </div>
                 {missing.length > 0 && (
@@ -330,6 +342,16 @@ export default function Jobs() {
         </div>
       </div>
 
+      {(statusFilter || withinDays) && (
+        <div className="flex items-center gap-2 pt-4 text-sm" data-testid="active-job-filter">
+          <span className="text-muted-foreground">Showing</span>
+          <Badge variant="secondary">
+            {statusFilter === "Not completed" ? "Open jobs (not completed)" : statusFilter ?? "All jobs"}
+            {withinDays ? ` · ${statusFilter === "Completed" ? "completed" : "raised"} in the last ${withinDays} days` : ""}
+          </Badge>
+          <Button variant="ghost" size="sm" className="h-7" onClick={() => { setStatusFilter(null); setWithinDays(null); }}>Clear filter</Button>
+        </div>
+      )}
       <div className="flex items-center py-4 gap-2">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -345,13 +367,13 @@ export default function Jobs() {
           <DropdownMenuTrigger asChild>
             <Button variant="outline" className="ml-auto" data-testid="button-filter-status">
               <Filter className="mr-2 size-4" />
-              Status
+              {statusFilter ? `Status: ${statusFilter}` : "Status"}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Filter by Status</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={statusFilter === null} onCheckedChange={() => setStatusFilter(null)}>
+            <DropdownMenuCheckboxItem checked={statusFilter === null} onCheckedChange={() => { setStatusFilter(null); setWithinDays(null); }}>
               All
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem checked={statusFilter === "Not completed"} onCheckedChange={() => setStatusFilter("Not completed")}>

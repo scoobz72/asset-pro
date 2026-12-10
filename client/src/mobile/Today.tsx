@@ -157,10 +157,20 @@ export default function Today() {
           </Link>
         ))}
 
+        <Link href="/m/open" className="bg-[#102A45] text-white rounded-2xl px-4 py-3.5 flex items-center gap-3 mt-2 active:opacity-90" data-testid="link-open-jobs">
+          <Icon name="list" />
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold">Open jobs</span>
+            <span className="block text-xs text-[#C7D3E0]">See every open job and take unassigned ones</span>
+          </span>
+          {day.unassigned.length > 0 && <span className="rounded-full bg-[#F59E0B] text-[#102A45] text-xs font-bold px-2 py-0.5">{day.unassigned.length}{day.unassigned.length >= 10 ? "+" : ""} free</span>}
+          <span aria-hidden="true" className="text-[#C7D3E0] text-xl leading-none">›</span>
+        </Link>
+
         {day.unassigned.length > 0 && (
           <>
-            <h2 className="text-[13px] font-semibold text-[#4B5E73] mt-2">Open jobs nobody has ({day.unassigned.length})</h2>
-            {day.unassigned.map((j) => (
+            <h2 className="text-[13px] font-semibold text-[#4B5E73] mt-2">Open jobs nobody has</h2>
+            {day.unassigned.slice(0, 5).map((j) => (
               <Link key={j.id} href={`/m/job/${enc(j.id)}`} className="bg-white rounded-2xl px-4 py-3 flex items-center gap-3 active:bg-[#F9FAFB]">
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-xs"><span className="font-mono text-[#4B5E73]">{j.id}</span><Chip tone={j.type === "Planned" ? "blue" : priorityTone(j.priority)}>{j.priority}</Chip></span>

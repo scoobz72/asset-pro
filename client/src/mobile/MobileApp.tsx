@@ -7,6 +7,7 @@ import { StockList, PartPage, BinPage, IssueToJob } from "./Stock";
 import { ReportFault, RequestsList } from "./Requests";
 import { AuditRun, MePage } from "./Me";
 import MobileNotifications from "./Notifications";
+import OpenJobs from "./OpenJobs";
 import { Empty, Screen, TopBar } from "./ui";
 
 /** The phone app at /m. Same account, data and permissions as the full site. */
@@ -14,6 +15,7 @@ export default function MobileApp() {
   return (
     <Switch>
       <Route path="/m" component={Today} />
+      <Route path="/m/open" component={OpenJobs} />
       <Route path="/m/job/:id" component={MobileJob} />
       <Route path="/m/issue/:jobId" component={IssueToJob} />
       <Route path="/m/scan" component={Scan} />

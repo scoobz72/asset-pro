@@ -1,5 +1,5 @@
 import Layout from "@/components/Layout";
-import { matchesSearch, useSearchParam } from "@/lib/search";
+import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
 import { useInventory, useSuppliers, useAssets, useTransactions, useBins, useStoreRooms, useJobs, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { PART_UNITS, STOCK_IN_TYPES, STOCK_OUT_TYPES } from "@shared/constants";
 import { 
@@ -83,7 +83,8 @@ export default function Inventory() {
   const assetsList = assetsData as Asset[];
   const transactionsList = transactionsData as StockTransaction[];
 
-  const [filterLowStock, setFilterLowStock] = useState(false);
+  // ?stock=low from the dashboard's Low Stock tile.
+  const [filterLowStock, setFilterLowStock] = useUrlFilter<boolean>("stock", (raw) => raw === "low");
   const [searchQuery, setSearchQuery] = useSearchParam();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);

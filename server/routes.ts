@@ -15,7 +15,7 @@ import {
   onJobCreated, onJobAssigned, listNotifications, unreadCount, markRead, resolvePrefs, getVapid, sendTestPush, sendStockSummary,
   stockSummary, startNotificationScheduler,
 } from "./notify";
-import { myDay, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
+import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
 import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
@@ -782,6 +782,7 @@ export async function registerRoutes(
   });
   // ---- Mobile app (/m): the engineer's day, the job timer, scan look-ups.
   app.get("/api/me/today", async (req, res) => { res.json(await myDay(companyOf(req), actorOf(req))); });
+  app.get("/api/me/open-jobs", async (req, res) => { res.json(await openJobsBoard(companyOf(req))); });
   app.get("/api/me/timer", async (req, res) => { res.json(await getTimer(companyOf(req), req.user!.id)); });
   app.post("/api/jobs/:id/timer/start", domainErrors(async (req, res) => {
     res.json(await startTimer(companyOf(req), String(req.params.id), actorOf(req)));
