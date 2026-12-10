@@ -22,7 +22,7 @@ type Schedule = {
   lastSentAt: string | null;
   lastStatus: string | null;
   reportType?: string;
-  params?: { label?: string } | null;
+  params?: { label?: string; savedReportId?: number } | null;
 };
 
 type Section = { value: string; label: string };
@@ -38,8 +38,12 @@ export const ASSET_SECTIONS: Section[] = [
   { value: "forecast", label: "Predicted part usage and Order now" },
 ];
 
+export const CUSTOM_SECTIONS: Section[] = [
+  { value: "table", label: "The report (up to 100 rows)" },
+];
+
 type Props = {
-  reportType?: "dashboard" | "asset";
+  reportType?: "dashboard" | "asset" | "custom";
   /** Filters for an asset report; label describes them in emails and the list. */
   params?: Record<string, unknown> & { label?: string };
   title?: string;
@@ -66,7 +70,7 @@ export function ScheduleReportDialog({
   description = "Email a summary of this dashboard automatically at 8:00 AM (UK time).",
   buttonLabel = "Schedule Report",
 }: Props = {}) {
-  const SECTIONS = reportType === "asset" ? ASSET_SECTIONS : DASHBOARD_SECTIONS;
+  const SECTIONS = reportType === "asset" ? ASSET_SECTIONS : reportType === "custom" ? CUSTOM_SECTIONS : DASHBOARD_SECTIONS;
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [recipients, setRecipients] = useState("");
@@ -77,7 +81,9 @@ export function ScheduleReportDialog({
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const { data: allSchedules = [] } = useQuery<Schedule[]>({ queryKey: [KEY], enabled: open });
-  const schedules = allSchedules.filter((s) => (s.reportType ?? "dashboard") === reportType);
+  const schedules = allSchedules.filter((s) => (s.reportType ?? "dashboard") === reportType
+    // A custom report's dialog lists only that saved report's schedules.
+    && (reportType !== "custom" || s.params?.savedReportId === (params as { savedReportId?: number } | undefined)?.savedReportId));
 
   useEffect(() => {
     if (open) {
@@ -102,7 +108,7 @@ export function ScheduleReportDialog({
     if (sections.length === 0) return setError("Pick at least one section.");
     setSaving(true);
     try {
-      await apiRequest("POST", KEY, { recipients: list, frequency, sections, reportType, ...(reportType === "asset" ? { params: params ?? {} } : {}) });
+      await apiRequest("POST", KEY, { recipients: list, frequency, sections, reportType, ...(reportType === "asset" || reportType === "custom" ? { params: params ?? {} } : {}) });
       await queryClient.invalidateQueries({ queryKey: [KEY] });
       setRecipients("");
       toast({ title: "Report scheduled", description: `${frequencyLabel(frequency)} to ${list.length} recipient${list.length === 1 ? "" : "s"}. Use "Send now" to check it.` });

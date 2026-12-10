@@ -49,3 +49,5 @@ SELECT id, po_id, invoice_number, invoice_date, delivery_note, receipt_id, curre
 SELECT id, invoice_id, po_line_id, quantity, unit_price, company_id FROM supplier_invoice_lines LIMIT 0;
 SELECT template_name, checklist, sign_offs FROM jobs LIMIT 0;
 SELECT asset_category, asset_sub_category FROM templates LIMIT 0;
+SELECT report_designer FROM users LIMIT 0;
+SELECT id, company_id, name, description, spec, shared, created_by_id, created_by_name, created_at, updated_at FROM saved_reports LIMIT 0;

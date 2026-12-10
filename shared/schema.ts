@@ -58,6 +58,8 @@ export const users = pgTable("users", {
   hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }),
   /** Per-kind notification choices: { "job_assigned": { "app": true, "push": false }, ... }. Missing = role default. */
   notifyPrefs: jsonb("notify_prefs").$type<Record<string, { app?: boolean; push?: boolean }>>().notNull().default({}),
+  /** Extra permission: may design reports (fields and AI) and save them for others. */
+  reportDesigner: boolean("report_designer").notNull().default(false),
   companyId: companyId(),
 }, (t) => [
   unique("users_company_id_id_key").on(t.companyId, t.id),
@@ -374,12 +376,19 @@ export const notificationRuns = pgTable("notification_runs", {
  * (1st). The once-per-day claim uses notification_runs with kind "report:<id>".
  */
 export const REPORT_FREQUENCIES = ["daily", "weekly", "monthly"] as const;
-export const REPORT_TYPES = ["dashboard", "asset"] as const;
+export const REPORT_TYPES = ["dashboard", "asset", "custom"] as const;
+/** Sections a custom (Report Designer) report can include. */
+export const CUSTOM_REPORT_SECTIONS = ["table"] as const;
 /** Sections a dashboard report can include. */
 export const REPORT_SECTIONS = ["kpis", "trends", "alerts"] as const;
 /** Sections an asset report can include. */
 export const ASSET_REPORT_SECTIONS = ["summary", "assets", "parts", "forecast"] as const;
-export const ALL_REPORT_SECTIONS = [...REPORT_SECTIONS, ...ASSET_REPORT_SECTIONS] as const;
+export const ALL_REPORT_SECTIONS = [...REPORT_SECTIONS, ...ASSET_REPORT_SECTIONS, ...CUSTOM_REPORT_SECTIONS] as const;
+/** A scheduled custom report: which saved report to send. */
+export const customReportParamsSchema = z.object({
+  savedReportId: z.number().int().positive(),
+  label: z.string().max(300).optional(),
+});
 
 /** Which assets an asset report covers, and over how many months. */
 export const assetReportScopeSchema = z.object({
@@ -414,15 +423,38 @@ export const reportScheduleInputSchema = z.object({
   recipients: z.array(z.string().trim().toLowerCase().email().max(320)).min(1).max(10),
   frequency: z.enum(REPORT_FREQUENCIES),
   reportType: z.enum(REPORT_TYPES).optional().default("dashboard"),
-  params: assetReportScopeSchema.optional(),
+  params: z.unknown().optional(),
   sections: z.array(z.enum(ALL_REPORT_SECTIONS)).min(1),
 }).superRefine((v, ctx) => {
-  const allowed: readonly string[] = v.reportType === "asset" ? ASSET_REPORT_SECTIONS : REPORT_SECTIONS;
+  const allowed: readonly string[] = v.reportType === "asset" ? ASSET_REPORT_SECTIONS : v.reportType === "custom" ? CUSTOM_REPORT_SECTIONS : REPORT_SECTIONS;
+  if (v.reportType === "asset" && v.params !== undefined && !assetReportScopeSchema.safeParse(v.params).success) {
+    ctx.addIssue({ code: "custom", path: ["params"], message: "Invalid asset report filters" });
+  }
+  if (v.reportType === "custom" && !customReportParamsSchema.safeParse(v.params).success) {
+    ctx.addIssue({ code: "custom", path: ["params"], message: "Choose a saved report" });
+  }
   if (v.sections.some((s) => !allowed.includes(s))) {
     ctx.addIssue({ code: "custom", path: ["sections"], message: "Those sections don't belong to this report type" });
   }
 });
 export type ReportSchedule = typeof reportSchedules.$inferSelect;
+
+/** Reports built in the Report Designer, saved for reuse (and scheduling). */
+export const savedReports = pgTable("saved_reports", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  /** The ReportSpec (shared/reportDesigner.ts). */
+  spec: jsonb("spec").notNull(),
+  /** Shared: everyone in the company can run it. Otherwise only its designer. */
+  shared: boolean("shared").notNull().default(true),
+  createdById: integer("created_by_id"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("saved_reports_company_idx").on(t.companyId)]);
+export type SavedReport = typeof savedReports.$inferSelect;
 
 /** Server-wide settings, such as the generated Web Push key pair. */
 export const appSettings = pgTable("app_settings", {

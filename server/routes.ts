@@ -16,10 +16,11 @@ import {
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
-import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema } from "@shared/schema";
+import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
+import { registerReportDesignerRoutes } from "./reports/designerRoutes";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
@@ -411,12 +412,18 @@ export async function registerRoutes(
     if (data.reportType === "asset" && !data.params) {
       return res.status(400).json({ message: "Choose which assets the report covers" });
     }
+    if (data.reportType === "custom") {
+      const p = customReportParamsSchema.parse(data.params);
+      const [saved] = await db.select({ id: savedReportsTable.id }).from(savedReportsTable)
+        .where(and(eq(savedReportsTable.companyId, companyId), eq(savedReportsTable.id, p.savedReportId)));
+      if (!saved) return res.status(400).json({ message: "That saved report no longer exists" });
+    }
     const [created] = await db.insert(reportSchedulesTable).values({
       companyId,
       recipients: Array.from(new Set(data.recipients)),
       frequency: data.frequency,
       reportType: data.reportType,
-      params: data.reportType === "asset" ? data.params : null,
+      params: data.reportType === "asset" || data.reportType === "custom" ? (data.params as object) : null,
       sections: Array.from(new Set(data.sections)),
       createdById: req.user!.id,
       createdByName: req.user!.name,
@@ -483,6 +490,7 @@ export async function registerRoutes(
     res.status(204).end();
   });
   registerDocumentRoutes(app);
+  registerReportDesignerRoutes(app);
   app.get("/api/asset-parts", async (req, res) => {
     res.json(await storage.getAllAssetParts(companyOf(req)));
   });

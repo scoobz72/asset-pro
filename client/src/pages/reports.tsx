@@ -11,6 +11,7 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import type { ReactElement } from "react";
 import { EngineeringKpis } from "@/components/EngineeringKpis";
 import { AssetReport } from "@/components/AssetReport";
+import { ReportDesigner } from "@/components/ReportDesigner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Paper size for each chart when printing: half an A4 landscape page. */
@@ -43,12 +44,15 @@ export default function Reports() {
   const summary = summaryData as Summary | undefined;
   const printing = usePrinting();
   const { data: me } = useCurrentUser();
-  const [tab, setTab] = useState(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "assets" ? "assets" : "overview");
+  const [tab, setTab] = useState(() => {
+    const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+    return t === "assets" || t === "designer" ? t : "overview";
+  });
   const changeTab = (t: string) => {
     setTab(t);
     const u = new URL(window.location.href);
-    if (t === "assets") u.searchParams.set("tab", "assets"); else u.searchParams.delete("tab");
+    if (t !== "designer") u.searchParams.delete("report");
+    if (t === "assets" || t === "designer") u.searchParams.set("tab", t); else u.searchParams.delete("tab");
     window.history.replaceState(null, "", u.toString());
   };
 
@@ -107,7 +111,11 @@ export default function Reports() {
       <TabsList className="mb-6 print:hidden">
         <TabsTrigger value="overview" data-testid="tab-reports-overview">Overview</TabsTrigger>
         <TabsTrigger value="assets" data-testid="tab-reports-assets">Asset report</TabsTrigger>
+        <TabsTrigger value="designer" data-testid="tab-reports-designer">Report designer</TabsTrigger>
       </TabsList>
+      <TabsContent value="designer">
+        <ReportDesigner />
+      </TabsContent>
       <TabsContent value="assets">
         <AssetReport />
       </TabsContent>

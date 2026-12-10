@@ -138,6 +138,7 @@ const publicUserColumns = {
   email: users.email,
   poApprovalLimit: users.poApprovalLimit,
   hourlyRate: users.hourlyRate,
+  reportDesigner: users.reportDesigner,
   companyId: users.companyId,
 };
 

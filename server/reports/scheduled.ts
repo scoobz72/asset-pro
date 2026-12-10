@@ -11,6 +11,7 @@ import { storage } from "../storage";
 import { escapeHtml, sendEmail } from "../email";
 import { stockSummary } from "../notify";
 import { buildAssetReportEmail } from "./assetReportEmail";
+import { buildCustomReportEmail } from "./customReportEmail";
 import {
   assets, companies, notificationRuns, reportSchedules,
   type ReportSchedule,
@@ -129,7 +130,9 @@ export async function sendScheduledReport(schedule: ReportSchedule): Promise<{ o
     } else {
       const report = schedule.reportType === "asset"
         ? await buildAssetReportEmail(schedule.companyId, schedule.params, schedule.sections, schedule.frequency)
-        : await buildReport(schedule.companyId, schedule.sections, schedule.frequency);
+        : schedule.reportType === "custom"
+          ? await buildCustomReportEmail(schedule.companyId, schedule.params, schedule.frequency)
+          : await buildReport(schedule.companyId, schedule.sections, schedule.frequency);
       let sent = 0;
       for (const to of schedule.recipients) {
         if (await sendEmail({ to, subject: report.subject, html: report.html, text: report.text })) sent++;
