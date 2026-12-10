@@ -70,7 +70,7 @@ function systemPrompt(today: string, values: Awaited<ReturnType<typeof knownValu
       .map((f) => `${f.key} (${f.type}${f.hint ? `; ${f.hint}` : ""}) = ${f.label}`),
   }));
   return `You build reports for myCMMS, a maintenance management system used by UK engineering teams.
-Turn the user's request into ONE report by calling build_report. Today is ${today} (UK). Weeks run Monday to Sunday.
+Always answer by calling the build_report tool exactly once (never reply with text only). Turn the user's request into ONE report. Today is ${today} (UK). Weeks run Monday to Sunday.
 
 Data sources and their fields:
 ${JSON.stringify(sources, null, 1)}
@@ -102,39 +102,58 @@ export async function askForReport(companyId: number, question: string, current:
       : question,
   }];
 
-  let res: Response;
-  try {
-    res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL(),
-        max_tokens: 1500,
-        system: systemPrompt(today, values, showCost),
-        tools: [TOOL],
-        tool_choice: { type: "tool", name: "build_report" },
-        messages,
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-  } catch (err) {
-    throw new AiReportError("Couldn't reach the AI service. Try again in a moment.", 502);
+  const system = systemPrompt(today, values, showCost);
+  const send = async (msgs: unknown[]) => {
+    let res: Response;
+    try {
+      res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({
+          model: MODEL(),
+          max_tokens: 4000,
+          system,
+          tools: [TOOL],
+          // Some models don't allow a forced tool choice, so let the model call it (the prompt requires it).
+          tool_choice: { type: "auto" },
+          messages: msgs,
+        }),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      throw new AiReportError("Couldn't reach the AI service. Try again in a moment.", 502);
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(`[report-ai] ${res.status} model=${MODEL()} ${body.slice(0, 500)}`);
+      let detail = "";
+      let kind = "";
+      try {
+        const e = (JSON.parse(body) as { error?: { message?: string; type?: string } }).error;
+        detail = e?.message ?? ""; kind = e?.type ?? "";
+      } catch { /* not JSON */ }
+      if (res.status === 401 || res.status === 403) throw new AiReportError("The AI service rejected the API key. Check ANTHROPIC_API_KEY in .env (no quotes or spaces) and restart.", 502);
+      if (detail.toLowerCase().includes("credit balance")) throw new AiReportError("The Anthropic account has no credit available yet. Check Billing in the Anthropic console (new credit can take a few minutes to apply).", 502);
+      if (res.status === 404 || kind === "not_found_error") throw new AiReportError(`The AI model "${MODEL()}" isn't available to this API key. Set ANTHROPIC_MODEL in .env to a model your account can use.`, 502);
+      if (res.status === 429) throw new AiReportError("The AI service is busy or a usage limit was reached. Try again shortly.", 503);
+      if (res.status === 529 || res.status >= 500) throw new AiReportError("The AI service is overloaded right now. Try again in a minute.", 503);
+      throw new AiReportError(`The AI service returned an error: ${detail.slice(0, 200) || `HTTP ${res.status}`}`, 502);
+    }
+    return await res.json() as { content?: { type: string; name?: string; text?: string; input?: Record<string, unknown>; id?: string }[] };
+  };
+
+  let data = await send(messages);
+  let call = data.content?.find((c) => c.type === "tool_use" && c.name === "build_report");
+  if (!call?.input) {
+    // It answered in words instead of building the report: ask once more, plainly.
+    const said = data.content?.filter((c) => c.type === "text").map((c) => c.text).join(" ").trim() ?? "";
+    data = await send([
+      ...messages,
+      { role: "assistant", content: said || "I'll build that report." },
+      { role: "user", content: "Please build the report now by calling the build_report tool. Pick the closest report if anything is unclear." },
+    ]);
+    call = data.content?.find((c) => c.type === "tool_use" && c.name === "build_report");
   }
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    console.error(`[report-ai] ${res.status} model=${MODEL()} ${body.slice(0, 500)}`);
-    let detail = "";
-    try { detail = (JSON.parse(body) as { error?: { message?: string } }).error?.message ?? ""; } catch { /* not JSON */ }
-    const lower = detail.toLowerCase();
-    if (res.status === 401 || res.status === 403) throw new AiReportError("The AI service rejected the API key. Check ANTHROPIC_API_KEY in .env (no quotes or spaces) and restart.", 502);
-    if (lower.includes("credit balance")) throw new AiReportError("The Anthropic account has no credit available yet. Check Billing in the Anthropic console (new credit can take a few minutes to apply).", 502);
-    if (res.status === 404 || lower.includes("model")) throw new AiReportError(`The AI model "${MODEL()}" isn't available to this API key. Set ANTHROPIC_MODEL in .env to a model your account can use. (${detail.slice(0, 160)})`, 502);
-    if (res.status === 429) throw new AiReportError("The AI service is busy or a usage limit was reached. Try again shortly.", 503);
-    if (res.status === 529 || res.status >= 500) throw new AiReportError("The AI service is overloaded right now. Try again in a minute.", 503);
-    throw new AiReportError(`The AI service returned an error: ${detail.slice(0, 200) || `HTTP ${res.status}`}`, 502);
-  }
-  const data = await res.json() as { content?: { type: string; name?: string; input?: Record<string, unknown> }[] };
-  const call = data.content?.find((c) => c.type === "tool_use" && c.name === "build_report");
   if (!call?.input) throw new AiReportError("The AI didn't produce a report. Try rewording the question.", 502);
   const { explanation, ...raw } = call.input as { explanation?: string } & Record<string, unknown>;
   const parsed = reportSpecSchema.safeParse(raw);
