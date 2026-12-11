@@ -16,8 +16,9 @@ import {
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
-import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema } from "@shared/schema";
+import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema, pmScheduleInputSchema, TRIAGE_ROLES } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
+import { listPmSchedules, createPmSchedule, updatePmSchedule, deletePmSchedule, raiseDue, onPmJobCompleted, startPpmScheduler, pmForecast } from "./jobs/ppm";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { registerReportDesignerRoutes } from "./reports/designerRoutes";
@@ -634,12 +635,53 @@ export async function registerRoutes(
     if (data.assigneeId && before && before.assigneeId !== data.assigneeId && job.status !== "Completed") {
       onJobAssigned(companyId, job, req.user?.id);
     }
+    // A completed PM job moves its schedule on (floating schedules count from today).
+    if (before && before.status !== "Completed" && job.status === "Completed" && job.pmScheduleId) {
+      await onPmJobCompleted(companyId, job).catch((err) => console.error("[ppm] completion:", err instanceof Error ? err.message : err));
+    }
     res.json(job);
   });
   app.delete("/api/jobs/:id", requirePrivileged, async (req, res) => {
     await storage.deleteJob(companyOf(req), String(req.params.id));
     res.status(204).end();
   });
+
+  // ===== PLANNED MAINTENANCE (PPM) SCHEDULES =====
+  // Everyone can see the plan; Leads and above set it up.
+  const requireTriage = (req: Request, res: Response, next: NextFunction) =>
+    (TRIAGE_ROLES as readonly string[]).includes(req.user?.role ?? "") ? next() : res.status(403).json({ message: "Only Leads, Managers and Admins can change PM schedules" });
+  app.get("/api/ppm", async (req, res) => {
+    res.json(await listPmSchedules(companyOf(req)));
+  });
+  app.get("/api/ppm/forecast", async (req, res) => {
+    const days = Math.min(Math.max(Number(req.query.days) || 90, 7), 400);
+    res.json(await pmForecast(companyOf(req), days));
+  });
+  app.post("/api/ppm", requireTriage, domainErrors(async (req, res) => {
+    const data = parseBody(pmScheduleInputSchema, req, res);
+    if (!data) return;
+    res.status(201).json(await createPmSchedule(companyOf(req), data, actorOf(req)));
+  }));
+  app.put("/api/ppm/:id", requireTriage, domainErrors(async (req, res) => {
+    const data = parseBody(pmScheduleInputSchema, req, res);
+    if (!data) return;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ message: "Invalid schedule" });
+    res.json(await updatePmSchedule(companyOf(req), id, data));
+  }));
+  app.delete("/api/ppm/:id", requireTriage, domainErrors(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ message: "Invalid schedule" });
+    await deletePmSchedule(companyOf(req), id);
+    res.status(204).end();
+  }));
+  /** Raise the PM job for one schedule now, even if it isn't due yet. */
+  app.post("/api/ppm/:id/raise", requireTriage, domainErrors(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return res.status(400).json({ message: "Invalid schedule" });
+    const raised = await raiseDue(companyOf(req), id, true);
+    res.json({ raised });
+  }));
 
   // ===== TEMPLATES =====
   app.get("/api/templates", async (req, res) => {
@@ -968,6 +1010,7 @@ export async function registerRoutes(
   });
   startNotificationScheduler();
   startReportScheduler();
+  startPpmScheduler();
 
   // Unknown /api routes must not fall through to the SPA handler.
   app.use("/api", (_req, res) => {

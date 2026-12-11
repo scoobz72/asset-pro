@@ -24,6 +24,7 @@ const PurchaseOrders = lazy(() => import("@/pages/purchase-orders"));
 const PurchaseOrderPage = lazy(() => import("@/pages/purchase-order"));
 const PurchaseOrderPrint = lazy(() => import("@/pages/purchase-order-print"));
 const Invoices = lazy(() => import("@/pages/invoices"));
+const Ppm = lazy(() => import("@/pages/ppm"));
 const Calendar = lazy(() => import("@/pages/calendar"));
 const Team = lazy(() => import("@/pages/team"));
 const Reports = lazy(() => import("@/pages/reports"));
@@ -50,6 +51,7 @@ function Router({ defaultLandingPage, setDefaultLandingPage, isPlatformAdmin }: 
       <Route path="/purchase-orders/:id" component={PurchaseOrderPage} />
       <Route path="/purchase-orders" component={PurchaseOrders} />
       <Route path="/invoices" component={Invoices} />
+      <Route path="/ppm" component={Ppm} />
       <Route path="/transactions" component={Transactions} />
       <Route path="/calendar" component={Calendar} />
       <Route path="/team" component={Team} />

@@ -21,7 +21,8 @@ import {
   ScanLine,
   MapPin,
   ClipboardEdit,
-  Building2, Receipt
+  Building2, Receipt,
+  CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +46,7 @@ const baseNavigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Request Portal', href: '/request-portal', icon: ClipboardEdit },
   { name: 'Jobs', href: '/jobs', icon: ClipboardList },
+  { name: 'PPM', href: '/ppm', icon: CalendarClock },
   { name: 'Templates', href: '/templates', icon: FileSignature },
   { name: 'Assets', href: '/assets', icon: Box },
   { name: 'Asset Audits', href: '/audits', icon: ScanLine },

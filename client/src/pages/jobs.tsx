@@ -2,7 +2,7 @@ import Layout from "@/components/Layout";
 import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
 import { Link } from "wouter";
 import { useState } from "react";
-import { useJobs, useUsers, useTemplates, useAssets, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
+import { useJobs, useUsers, useTemplates, useAssets, useLocations, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
 import { AssetPicker } from "@/components/AssetPicker";
 import { TemplatePicker, typeShort } from "@/components/JobTemplates";
 import { JOB_TYPES, JOB_TYPE_LABELS } from "@shared/constants";
@@ -92,6 +92,15 @@ export default function Jobs() {
   const jobsList: any[] = (jobsData as any[]) || [];
   const usersList: any[] = (usersData as any[]) || [];
   const assetsList: any[] = (assetsData as any[]) || [];
+  const { data: locationsData } = useLocations();
+  const locationsList: any[] = (locationsData as any[]) || [];
+  /** Where an asset is: its own line / location, or its parent asset's. */
+  const placeName = (assetId: string | null): string | null => {
+    const a = assetId ? assetsList.find((x) => x.id === assetId) : null;
+    if (!a) return null;
+    const locId = a.locationId ?? (a.parentAssetId ? assetsList.find((x) => x.id === a.parentAssetId)?.locationId : null);
+    return locId ? locationsList.find((l) => l.id === locId)?.name ?? null : null;
+  };
 
   const createJob = useCreateMutation("/api/jobs", ["/api/jobs"]);
   const updateJob = useUpdateMutation("/api/jobs", ["/api/jobs"]);
@@ -107,7 +116,7 @@ export default function Jobs() {
       const when = statusFilter === "Completed" ? job.completedAt : job.createdAt;
       matchesWithin = !!when && new Date(when).getTime() >= since;
     }
-    return matchesStatus && matchesWithin && matchesSearch(searchTerm, job.id, job.title, job.assetId, asset?.name, assignee?.name,
+    return matchesStatus && matchesWithin && matchesSearch(searchTerm, job.id, job.title, job.assetId, asset?.name, placeName(job.assetId), asset?.category, assignee?.name,
       job.type, job.priority, job.status, job.description);
   });
 
@@ -268,11 +277,8 @@ export default function Jobs() {
                   />
                   {isPm && <p className="text-xs text-muted-foreground">PM jobs use the template name as the title.</p>}
                 </div>
-                <div className="grid gap-1.5">
-                  <Label>Asset *</Label>
-                  <AssetPicker value={newAssetId || null} onChange={(v) => setNewAssetId(v ?? "")} allowNone={false}
-                    invalid={missing.includes("asset")} testId="select-job-asset" />
-                </div>
+                <AssetPicker value={newAssetId || null} onChange={(v) => setNewAssetId(v ?? "")} allowNone={false}
+                  invalid={missing.includes("asset")} testId="select-job-asset" required />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <Label>Type *</Label>
@@ -402,6 +408,7 @@ export default function Jobs() {
               <TableHead className="w-[100px]">ID</TableHead>
               <TableHead>Title</TableHead>
               <TableHead>Asset</TableHead>
+              <TableHead className="hidden lg:table-cell">Line / Location</TableHead>
               <TableHead>Assignee</TableHead>
               <TableHead>Priority</TableHead>
               <TableHead>Status</TableHead>
@@ -412,7 +419,7 @@ export default function Jobs() {
           <TableBody>
             {filteredJobs.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-24 text-center" data-testid="text-no-jobs">
+                <TableCell colSpan={9} className="h-24 text-center" data-testid="text-no-jobs">
                   No jobs found.
                 </TableCell>
               </TableRow>
@@ -426,6 +433,7 @@ export default function Jobs() {
                     <Link href={`/jobs/${encodeURIComponent(job.id)}`} className="hover:underline">{job.title}</Link>
                   </TableCell>
                   <TableCell data-testid={`text-job-asset-${job.id}`}>{getAssetName(job.assetId)}</TableCell>
+                  <TableCell className="hidden lg:table-cell text-muted-foreground" data-testid={`text-job-line-${job.id}`}>{placeName(job.assetId) ?? "—"}</TableCell>
                   <TableCell data-testid={`text-job-assignee-${job.id}`}>
                     {getAssigneeName(job.assigneeId)}
                   </TableCell>
@@ -503,12 +511,7 @@ export default function Jobs() {
                 data-testid="input-edit-job-title"
               />
             </div>
-            <div className="grid grid-cols-4 items-start gap-4">
-              <Label className="text-right pt-2.5">Asset</Label>
-              <div className="col-span-3">
-                <AssetPicker value={editAssetId || null} onChange={(v) => setEditAssetId(v ?? "")} testId="select-edit-job-asset" />
-              </div>
-            </div>
+            <AssetPicker value={editAssetId || null} onChange={(v) => setEditAssetId(v ?? "")} testId="select-edit-job-asset" />
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="edit-type" className="text-right">Type</Label>
               <Select value={editType} onValueChange={setEditType}>

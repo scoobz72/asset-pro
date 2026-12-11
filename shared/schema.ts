@@ -226,6 +226,8 @@ export const jobs = pgTable("jobs", {
   assigneeId: integer("assignee_id"),
   dueDate: text("due_date"),
   templateId: text("template_id"),
+  /** The PM schedule that raised this job, if any. */
+  pmScheduleId: integer("pm_schedule_id"),
   /** Template name when it was applied (kept if the template is renamed or deleted). */
   templateName: text("template_name"),
   /** Steps copied from the template: [{ id, text, required, done, doneBy, doneAt }]. */
@@ -438,6 +440,53 @@ export const reportScheduleInputSchema = z.object({
   }
 });
 export type ReportSchedule = typeof reportSchedules.$inferSelect;
+
+// ------------------------------------------------------------------ planned maintenance (PPM)
+
+export const PM_FREQUENCY_UNITS = ["days", "weeks", "months", "years"] as const;
+/** fixed: next due steps on from the last due date. floating: from when the last job was completed. */
+export const PM_SCHEDULE_MODES = ["fixed", "floating"] as const;
+
+/** A recurring PM on one asset: which PM template, how often, and when it's next due. */
+export const pmSchedules = pgTable("pm_schedules", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  assetId: text("asset_id").notNull(),
+  templateId: text("template_id").notNull(),
+  frequencyValue: integer("frequency_value").notNull(),
+  frequencyUnit: text("frequency_unit").notNull(),
+  mode: text("mode").notNull().default("fixed"),
+  /** UK date (YYYY-MM-DD) the next PM is due. */
+  nextDue: date("next_due").notNull(),
+  /** Raise the job this many days before it's due. */
+  leadDays: integer("lead_days").notNull().default(7),
+  assigneeId: integer("assignee_id"),
+  priority: text("priority").notNull().default("Medium"),
+  notes: text("notes"),
+  active: boolean("active").notNull().default(true),
+  lastJobId: text("last_job_id"),
+  lastRaisedAt: timestamp("last_raised_at", { withTimezone: true }),
+  lastCompletedAt: timestamp("last_completed_at", { withTimezone: true }),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("pm_schedules_company_idx").on(t.companyId), index("pm_schedules_asset_idx").on(t.companyId, t.assetId)]);
+export type PmSchedule = typeof pmSchedules.$inferSelect;
+
+const ymdDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date");
+export const pmScheduleInputSchema = z.object({
+  assetId: z.string().trim().min(1, "Choose the asset").max(50),
+  templateId: z.string().trim().min(1, "Choose a PM template").max(50),
+  frequencyValue: z.number().int().min(1, "Frequency must be at least 1").max(520),
+  frequencyUnit: z.enum(PM_FREQUENCY_UNITS),
+  mode: z.enum(PM_SCHEDULE_MODES).default("fixed"),
+  nextDue: ymdDate,
+  leadDays: z.number().int().min(0).max(90).default(7),
+  assigneeId: z.number().int().positive().nullable().optional(),
+  priority: z.enum(["Low", "Medium", "High", "Critical"]).default("Medium"),
+  notes: z.string().trim().max(1000).optional().nullable(),
+  active: z.boolean().default(true),
+}).strict();
+export type PmScheduleInput = z.infer<typeof pmScheduleInputSchema>;
 
 /** Reports built in the Report Designer, saved for reuse (and scheduling). */
 export const savedReports = pgTable("saved_reports", {
@@ -787,7 +836,7 @@ export const insertSupplierSchema = createInsertSchema(suppliers, {
 // Checklist and sign-offs come from the template and are changed through their own endpoints.
 export const insertJobSchema = createInsertSchema(jobs, {
   type: () => z.enum(JOB_TYPES).optional().nullable(),
-}).omit({ companyId: true, createdAt: true, completedAt: true, checklist: true, signOffs: true, templateName: true });
+}).omit({ companyId: true, createdAt: true, completedAt: true, checklist: true, signOffs: true, templateName: true, pmScheduleId: true });
 const templateStepSchema = z.object({
   id: z.number().int(),
   text: z.string().trim().min(1, "Every step needs some text").max(1000),

@@ -307,16 +307,13 @@ export default function RequestPortal() {
                 <Input data-testid="input-request-title" id="input-title" value={title} onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Pump leaking near coupling" required maxLength={200} />
               </div>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Asset (optional)</Label>
-                  <AssetPicker value={assetId} onChange={setAssetId} noneLabel="Not sure / none" testId="select-request-asset" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="input-area">Area / Line</Label>
-                  <Input data-testid="input-request-area" id="input-area" value={area} onChange={(e) => setArea(e.target.value)}
-                    placeholder="e.g., Line 2" required maxLength={200} />
-                </div>
+              <AssetPicker value={assetId} onChange={setAssetId} noneLabel="Not sure / none" testId="select-request-asset"
+                label="Asset (optional)" onPlaceChange={(place) => { if (place) setArea(place); }} />
+              <div className="space-y-2">
+                <Label htmlFor="input-area">Line / Location of the problem</Label>
+                <Input data-testid="input-request-area" id="input-area" value={area} onChange={(e) => setArea(e.target.value)}
+                  placeholder="e.g., Line 2" required maxLength={200} />
+                <p className="text-xs text-muted-foreground">Filled in from the asset when you pick one. Change it if the problem is somewhere else.</p>
               </div>
               <div className="space-y-2">
                 <Label>Urgency</Label>
@@ -392,10 +389,11 @@ export default function RequestPortal() {
                         {urgencyBadge(r.urgency)}
                       </div>
                       <div className="font-semibold mt-1">{r.title}</div>
-                      <div className="text-sm text-muted-foreground mt-0.5">
-                        {r.area && <span className="font-medium text-foreground/90">{r.area}</span>}
-                        {asset ? <span> • {asset.name}</span> : null}
-                      </div>
+                      <dl className="text-sm mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5">
+                        <div className="flex gap-1"><dt className="text-muted-foreground">Asset:</dt><dd className="font-medium">{asset ? asset.name : <span className="text-muted-foreground italic">Not given</span>}</dd></div>
+                        {asset?.category && <div className="flex gap-1"><dt className="text-muted-foreground">Category:</dt><dd>{[asset.category, asset.subCategory].filter(Boolean).join(" › ")}</dd></div>}
+                        {r.area && <div className="flex gap-1"><dt className="text-muted-foreground">Line / Location:</dt><dd>{r.area}</dd></div>}
+                      </dl>
                       {r.description && <p className="text-sm mt-1 whitespace-pre-wrap break-words">{r.description}</p>}
                       <div className="text-xs text-muted-foreground mt-1">Requested by {r.requestedBy} · {when(r.createdAt)}</div>
                       {r.status === "Converted" && (
