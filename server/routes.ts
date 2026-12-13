@@ -267,10 +267,10 @@ export async function registerRoutes(
   // ===== EXCEL IMPORT (Managers/Admins; docs/data-import-plan.md section 3) =====
   // requirePrivileged runs before the body is read, so other users can't upload 5 MB.
   app.get("/api/import/template", requirePrivileged, async (_req, res) => {
-    sendWorkbook(res, await buildWorkbook(), "myCMMS-import-template.xlsx");
+    sendWorkbook(res, await buildWorkbook(), "CMMSHub-import-template.xlsx");
   });
   app.get("/api/import/example", requirePrivileged, async (req, res) => {
-    sendWorkbook(res, await buildWorkbook(exampleRows(companyOf(req))), "myCMMS-example-food-site.xlsx");
+    sendWorkbook(res, await buildWorkbook(exampleRows(companyOf(req))), "CMMSHub-example-food-site.xlsx");
   });
   app.post("/api/import/preview", requirePrivileged, xlsxBody, (req, res) => runImport(req, res, previewImport));
   app.post("/api/import/commit", requirePrivileged, xlsxBody, (req, res) => runImport(req, res, commitImport));

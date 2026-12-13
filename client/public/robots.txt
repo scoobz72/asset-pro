@@ -1,6 +1,6 @@
-# myCMMS – https://mycmms.co.uk
+# CMMSHub – https://cmmshub.co.uk
 User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://mycmms.co.uk/sitemap.xml
+Sitemap: https://cmmshub.co.uk/sitemap.xml

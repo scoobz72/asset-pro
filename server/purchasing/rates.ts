@@ -38,7 +38,7 @@ export async function quoteRate(q: Db, currency: string, onDate: string, home: s
 }
 
 async function fetchXml(url: string): Promise<string> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "myCMMS exchange-rate fetch" } });
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "CMMSHub exchange-rate fetch" } });
   if (!res.ok) throw new Error(`ECB feed returned ${res.status}`);
   return res.text();
 }

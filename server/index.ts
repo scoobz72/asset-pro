@@ -9,6 +9,20 @@ import { errorHandler } from "./errors";
 const app = express();
 const httpServer = createServer(app);
 
+/**
+ * One public address. With CANONICAL_HOST=cmmshub.co.uk set, page visits to any other
+ * name this server answers to (mycmms.co.uk, www.…) get a permanent redirect to it.
+ * Only GET/HEAD are redirected, so nothing posted mid-way is lost; localhost is left alone.
+ */
+const canonicalHost = process.env.CANONICAL_HOST?.trim().toLowerCase();
+if (canonicalHost) {
+  app.use((req, res, next) => {
+    const host = (req.headers.host ?? "").split(":")[0].toLowerCase();
+    if (!host || host === canonicalHost || host === "localhost" || host === "127.0.0.1" || (req.method !== "GET" && req.method !== "HEAD")) return next();
+    res.redirect(301, `https://${canonicalHost}${req.originalUrl}`);
+  });
+}
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;

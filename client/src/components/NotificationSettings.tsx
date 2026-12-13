@@ -61,10 +61,10 @@ export function NotificationSettings({ compact = false }: { compact?: boolean })
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm">Notifications on this device</p>
             <p className="text-xs text-muted-foreground">
-              {state === "on" && "On. Alerts pop up even when myCMMS isn't open."}
+              {state === "on" && "On. Alerts pop up even when CMMSHub isn't open."}
               {state === "off" && "Off. Turn on to get alerts on this phone or computer."}
-              {state === "denied" && "Blocked in your browser or phone settings for mycmms.co.uk. Allow notifications there, then come back."}
-              {state === "ios-needs-install" && "On iPhone, add myCMMS to your Home Screen first (Share → Add to Home Screen), open it from there, then turn notifications on."}
+              {state === "denied" && "Blocked in your browser or phone settings for cmmshub.co.uk. Allow notifications there, then come back."}
+              {state === "ios-needs-install" && "On iPhone, add CMMSHub to your Home Screen first (Share → Add to Home Screen), open it from there, then turn notifications on."}
               {state === "unsupported" && "This browser can't receive notifications. Use Chrome, Edge, Firefox or Safari (iPhone: from the Home Screen app)."}
               {state === null && "Checking…"}
             </p>

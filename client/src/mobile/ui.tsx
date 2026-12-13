@@ -10,8 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/components/po";
 import { cn } from "@/lib/utils";
 
-export const NAVY = "#102A45";
-export const AMBER = "#F59E0B";
+export const NAVY = "#1E2B5F";
+export const AMBER = "#F28C28";
 
 export const ukToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
 export const fmtHours = (h: number) => `${Math.round(h * 100) / 100} h`;
@@ -140,11 +140,11 @@ export function Screen({ header, children, footer, tabs = true, dark = false, cl
 }) {
   const online = useOnline();
   return (
-    <div className={cn("mobile-app fixed inset-0 flex flex-col font-sans", dark ? "bg-[#0B1C2E] text-white" : "bg-[#F4F6F9] text-[#102A45]")}>
+    <div className={cn("mobile-app fixed inset-0 flex flex-col font-sans", dark ? "bg-[#0F1A33] text-white" : "bg-[#F4F6F9] text-[#1E2B5F]")}>
       {!online && <div className="bg-red-700 text-white text-center text-sm py-1.5 pt-[max(6px,env(safe-area-inset-top))]">You're offline. Changes won't save until you're back on signal.</div>}
       {header}
       <main className={cn("flex-1 overflow-y-auto overscroll-contain", className)}>{children}</main>
-      {footer && <div className="bg-white border-t border-[#E5EAF0] px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] text-[#102A45]">{footer}</div>}
+      {footer && <div className="bg-white border-t border-[#E5EAF0] px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] text-[#1E2B5F]">{footer}</div>}
       {tabs && !footer && <TabBar />}
     </div>
   );
@@ -153,7 +153,7 @@ export function Screen({ header, children, footer, tabs = true, dark = false, cl
 export function TopBar({ title, sub, back, right, dark }: { title: ReactNode; sub?: ReactNode; back?: string; right?: ReactNode; dark?: boolean }) {
   const [, navigate] = useLocation();
   return (
-    <header className={cn("flex items-center gap-1 px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]", dark ? "bg-[#102A45] text-white" : "bg-white border-b border-[#E5EAF0]")}>
+    <header className={cn("flex items-center gap-1 px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]", dark ? "bg-[#1E2B5F] text-white" : "bg-white border-b border-[#E5EAF0]")}>
       {back !== undefined ? (
         <button type="button" aria-label="Back" className="size-11 flex items-center justify-center rounded-lg active:bg-black/10"
           onClick={() => (window.history.length > 1 ? window.history.back() : navigate(back || "/m"))}>
@@ -173,16 +173,16 @@ export function TabBar() {
   const [loc] = useLocation();
   const { data: day } = useQuery<{ newRequests: number }>({ queryKey: ["/api/me/today"] });
   const tab = (href: string, label: string, icon: string, active: boolean, badge?: number) => (
-    <Link href={href} className={cn("w-16 min-h-[52px] flex flex-col items-center gap-0.5 pt-1 text-[11px] relative", active ? "font-semibold text-[#102A45]" : "text-[#4B5E73]")}>
+    <Link href={href} className={cn("w-16 min-h-[52px] flex flex-col items-center gap-0.5 pt-1 text-[11px] relative", active ? "font-semibold text-[#1E2B5F]" : "text-[#4B5E73]")}>
       <Icon name={icon} className="size-6" />{label}
-      {!!badge && <span className="absolute top-0 right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F59E0B] text-[#102A45] text-[11px] font-bold leading-[18px] text-center">{badge}</span>}
+      {!!badge && <span className="absolute top-0 right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[18px] text-center">{badge}</span>}
     </Link>
   );
   return (
     <nav aria-label="Main" className="bg-white border-t border-[#E5EAF0] flex items-start justify-around pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]">
       {tab("/m", "Jobs", "wrench", loc === "/m" || loc.startsWith("/m/job"))}
       {tab("/m/stock", "Stock", "box", loc.startsWith("/m/stock") || loc.startsWith("/m/part") || loc.startsWith("/m/bin"))}
-      <Link href="/m/scan" aria-label="Scan" className="size-[60px] -mt-6 rounded-full bg-[#F59E0B] text-[#102A45] flex items-center justify-center shadow-[0_4px_12px_rgba(245,158,11,0.45)] active:scale-95 transition-transform">
+      <Link href="/m/scan" aria-label="Scan" className="size-[60px] -mt-6 rounded-full bg-[#F28C28] text-[#1E2B5F] flex items-center justify-center shadow-[0_4px_12px_rgba(245,158,11,0.45)] active:scale-95 transition-transform">
         <Icon name="scan" className="size-7" strokeWidth={2.2} />
       </Link>
       {tab("/m/requests", "Requests", "inbox", loc.startsWith("/m/requests") || loc.startsWith("/m/report"), day?.newRequests)}
@@ -200,7 +200,7 @@ export function Card({ children, className, ...rest }: { children: ReactNode; cl
 export function Chip({ children, tone = "grey" }: { children: ReactNode; tone?: "red" | "blue" | "amber" | "green" | "grey" | "navy" }) {
   const tones = {
     red: "bg-[#FDE2E2] text-[#9B1C1C]", blue: "bg-[#DBEAFE] text-[#1E3A8A]", amber: "bg-[#FEF3C7] text-[#78350F]",
-    green: "bg-[#DCFCE7] text-[#166534]", grey: "bg-[#E5EAF0] text-[#334155]", navy: "bg-[#102A45] text-white",
+    green: "bg-[#DCFCE7] text-[#166534]", grey: "bg-[#E5EAF0] text-[#334155]", navy: "bg-[#1E2B5F] text-white",
   };
   return <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap", tones[tone])}>{children}</span>;
 }
@@ -212,8 +212,8 @@ export function Btn({ children, onClick, variant = "primary", disabled, classNam
   children: ReactNode; onClick?: () => void; variant?: "primary" | "amber" | "outline" | "soft" | "danger" | "ghost"; disabled?: boolean; className?: string; type?: "button" | "submit";
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type">) {
   const v = {
-    primary: "bg-[#102A45] text-white", amber: "bg-[#F59E0B] text-[#102A45]", outline: "border-[1.5px] border-[#102A45] text-[#102A45] bg-white",
-    soft: "bg-[#E5EAF0] text-[#102A45]", danger: "bg-white border-[1.5px] border-red-600 text-red-700", ghost: "text-[#102A45]",
+    primary: "bg-[#1E2B5F] text-white", amber: "bg-[#F28C28] text-[#1E2B5F]", outline: "border-[1.5px] border-[#1E2B5F] text-[#1E2B5F] bg-white",
+    soft: "bg-[#E5EAF0] text-[#1E2B5F]", danger: "bg-white border-[1.5px] border-red-600 text-red-700", ghost: "text-[#1E2B5F]",
   };
   return (
     <button type={type} onClick={onClick} disabled={disabled}
@@ -233,7 +233,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end text-[#102A45]" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex flex-col justify-end text-[#1E2B5F]" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white rounded-t-3xl px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] max-h-[88vh] overflow-y-auto">
         <span className="block mx-auto mb-3 w-10 h-1.5 rounded-full bg-[#C7D3E0]" />
@@ -254,21 +254,21 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export const inputCls = "h-12 w-full rounded-xl border border-[#C7D3E0] bg-white px-3 text-base text-[#102A45] outline-none focus:border-[#102A45] focus:ring-2 focus:ring-[#102A45]/15";
-export const textareaCls = "w-full rounded-xl border border-[#C7D3E0] bg-white px-3 py-2.5 text-base text-[#102A45] outline-none focus:border-[#102A45] focus:ring-2 focus:ring-[#102A45]/15 resize-none";
+export const inputCls = "h-12 w-full rounded-xl border border-[#C7D3E0] bg-white px-3 text-base text-[#1E2B5F] outline-none focus:border-[#1E2B5F] focus:ring-2 focus:ring-[#1E2B5F]/15";
+export const textareaCls = "w-full rounded-xl border border-[#C7D3E0] bg-white px-3 py-2.5 text-base text-[#1E2B5F] outline-none focus:border-[#1E2B5F] focus:ring-2 focus:ring-[#1E2B5F]/15 resize-none";
 
 export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center text-center gap-2 py-10 px-6 text-[#4B5E73]">
-      <span className="size-14 rounded-2xl bg-white flex items-center justify-center text-[#102A45]"><Icon name={icon} className="size-7" /></span>
-      <p className="font-semibold text-[#102A45]">{title}</p>
+      <span className="size-14 rounded-2xl bg-white flex items-center justify-center text-[#1E2B5F]"><Icon name={icon} className="size-7" /></span>
+      <p className="font-semibold text-[#1E2B5F]">{title}</p>
       {children && <div className="text-sm">{children}</div>}
     </div>
   );
 }
 
 export function Spinner() {
-  return <div className="flex justify-center py-16"><span className="size-8 rounded-full border-4 border-[#C7D3E0] border-t-[#102A45] animate-spin" /></div>;
+  return <div className="flex justify-center py-16"><span className="size-8 rounded-full border-4 border-[#C7D3E0] border-t-[#1E2B5F] animate-spin" /></div>;
 }
 
 /** Segmented control. */
@@ -277,7 +277,7 @@ export function Segments<T extends string>({ value, onChange, options, dark }: {
     <div role="tablist" className={cn("flex gap-1 rounded-xl p-1", dark ? "bg-white/10" : "bg-[#E5EAF0]")}>
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}
-          className={cn("flex-1 h-9 rounded-lg text-sm", o.value === value ? (dark ? "bg-white text-[#102A45] font-semibold" : "bg-white font-semibold text-[#102A45] shadow-sm") : (dark ? "text-white" : "text-[#4B5E73]"))}>
+          className={cn("flex-1 h-9 rounded-lg text-sm", o.value === value ? (dark ? "bg-white text-[#1E2B5F] font-semibold" : "bg-white font-semibold text-[#1E2B5F] shadow-sm") : (dark ? "text-white" : "text-[#4B5E73]"))}>
           {o.label}
         </button>
       ))}

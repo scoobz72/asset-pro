@@ -48,7 +48,7 @@ const EXAMPLES = [
   "Open jobs by engineer",
   "Parts below minimum stock",
 ];
-const COLORS = ["#2563eb", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#f97316", "#64748b"];
+const COLORS = ["#2563eb", "#F28C28", "#10b981", "#ef4444", "#8b5cf6", "#06b6d4", "#f97316", "#64748b"];
 const JOB_STATUSES = ["Open", "Scheduled", "In Progress", "Completed"];
 
 const blankSpec = (source: SourceKey, meta: Meta): ReportSpec => ({

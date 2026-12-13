@@ -42,13 +42,13 @@ export function AuditConfirm({ audit, assetId, onDone }: { audit: NonNullable<As
     if (ok !== undefined) { setMoved(false); refreshMobile("/api/lookup"); onDone?.(); }
   };
   return (
-    <Card className="border-2 border-[#F59E0B] flex flex-col gap-3">
+    <Card className="border-2 border-[#F28C28] flex flex-col gap-3">
       <div>
         <p className="text-xs font-semibold text-[#78350F]">Audit {audit.id}</p>
         <p className="font-semibold">Should be at: {audit.expectedLocation ?? "not recorded"}</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Btn disabled={busy} onClick={() => submit(true)}><Icon name="check" className="text-[#F59E0B]" strokeWidth={2.6} /> It's here</Btn>
+        <Btn disabled={busy} onClick={() => submit(true)}><Icon name="check" className="text-[#F28C28]" strokeWidth={2.6} /> It's here</Btn>
         <Btn variant="outline" disabled={busy} onClick={() => setMoved(true)}>Not here</Btn>
       </div>
       <Sheet open={moved} onClose={() => setMoved(false)} title="Where is it?">

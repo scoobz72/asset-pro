@@ -4,7 +4,7 @@
  *
  * Settings (.env):
  *   RESEND_API_KEY  API key from resend.com (sending access is enough)
- *   MAIL_FROM       e.g.  myCMMS <noreply@mycmms.co.uk>  (domain must be verified in Resend)
+ *   MAIL_FROM       e.g.  CMMSHub <noreply@mycmms.co.uk>  (domain must be verified in Resend)
  *   NOTIFY_EMAIL    where website form submissions go (default info@mycmms.co.uk)
  *
  * If RESEND_API_KEY is not set, emails are skipped with a log line; nothing else fails.
@@ -35,7 +35,7 @@ export async function sendEmail(opts: {
   replyTo?: string;
 }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM || "myCMMS <noreply@mycmms.co.uk>";
+  const from = process.env.MAIL_FROM || "CMMSHub <noreply@mycmms.co.uk>";
   if (!apiKey) {
     console.warn(`[email] RESEND_API_KEY not set; not sent: "${headerSafe(opts.subject)}"`);
     return false;
@@ -82,8 +82,8 @@ export async function notifyWaitlistSignup(r: AccessRequest): Promise<void> {
   ];
   const filled = rows.filter(([, v]) => v);
   const text = filled.map(([k, v]) => `${k}: ${v}`).join("\n")
-    + `\n\nSee all sign-ups: ${process.env.APP_URL || "https://mycmms.co.uk"}/companies`;
-  const html = `<h2 style="font-family:Arial,sans-serif">New myCMMS waiting list sign-up</h2>
+    + `\n\nSee all sign-ups: ${process.env.APP_URL || "https://cmmshub.co.uk"}/companies`;
+  const html = `<h2 style="font-family:Arial,sans-serif">New CMMSHub waiting list sign-up</h2>
 <table style="font-family:Arial,sans-serif;font-size:14px;border-collapse:collapse">
 ${filled.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#555;vertical-align:top">${escapeHtml(k)}</td><td style="padding:4px 0;white-space:pre-wrap">${escapeHtml(String(v))}</td></tr>`).join("\n")}
 </table>

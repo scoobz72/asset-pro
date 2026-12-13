@@ -22,7 +22,7 @@ export async function buildAssetReportEmail(companyId: number, rawParams: unknow
   const scope = parsed.success ? parsed.data : assetReportScopeSchema.parse({});
   const [company] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId));
   const r = await assetReport(companyId, scope, { showCost: true });
-  const appUrl = (process.env.APP_URL || "https://mycmms.co.uk").replace(/\/+$/, "");
+  const appUrl = (process.env.APP_URL || "https://cmmshub.co.uk").replace(/\/+$/, "");
   const companyName = company?.name ?? "Your company";
   const today = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }).format(new Date());
   const scopeLabel = scope.label || "All assets";
@@ -30,7 +30,7 @@ export async function buildAssetReportEmail(companyId: number, rawParams: unknow
   const html: string[] = [];
   const text: string[] = [];
   const h2 = (t: string) => {
-    html.push(`<h2 style="font-size:16px;margin:24px 0 8px;color:#102A45">${escapeHtml(t)}</h2>`);
+    html.push(`<h2 style="font-size:16px;margin:24px 0 8px;color:#1E2B5F">${escapeHtml(t)}</h2>`);
     text.push("", t.toUpperCase());
   };
   const para = (t: string) => { html.push(`<p style="font-size:14px;margin:4px 0">${escapeHtml(t)}</p>`); text.push(t); };
@@ -105,11 +105,12 @@ export async function buildAssetReportEmail(companyId: number, rawParams: unknow
 
   const title = `${FREQUENCY_LABEL[frequency] ?? ""} asset report – ${companyName}`.trim();
   const fullHtml = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2937;max-width:760px">
-<h1 style="font-size:20px;margin:0 0 4px;color:#102A45">${escapeHtml(title)}</h1>
+<p style="margin:0 0 14px;font:800 18px/1 Arial,sans-serif;letter-spacing:0.5px"><span style="color:#1E2B5F">CMMS</span><span style="color:#F28C28">HUB</span></p>
+<h1 style="font-size:20px;margin:0 0 4px;color:#1E2B5F">${escapeHtml(title)}</h1>
 <p style="margin:0;color:#555;font-size:13px">${escapeHtml(today)}</p>
 ${html.join("\n")}
 <p style="margin-top:24px;font-size:14px"><a href="${escapeHtml(appUrl)}/reports?tab=assets" style="color:#1d4ed8">Open the asset report</a></p>
-<p style="font-size:12px;color:#777">Predictions are estimates from your recorded breakdowns and part issues. You get this because a manager at ${escapeHtml(companyName)} added you to a scheduled myCMMS report.</p>
+<p style="font-size:12px;color:#777">Predictions are estimates from your recorded breakdowns and part issues. You get this because a manager at ${escapeHtml(companyName)} added you to a scheduled CMMSHub report.</p>
 </div>`;
   const fullText = [title, today, ...text, "", `Open the asset report: ${appUrl}/reports?tab=assets`].join("\n");
   return { subject: `${title}: ${scopeLabel} (${today})`, html: fullHtml, text: fullText };

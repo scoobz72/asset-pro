@@ -90,7 +90,7 @@ async function prepareCredentials() {
   }
   const passwordHash = await hashPassword(bootstrapPassword);
   await db.transaction(async (tx) => {
-    const [hq] = await tx.insert(companies).values({ name: process.env.PLATFORM_COMPANY_NAME?.trim() || "MyCMMS HQ" }).returning();
+    const [hq] = await tx.insert(companies).values({ name: process.env.PLATFORM_COMPANY_NAME?.trim() || "CMMSHub HQ" }).returning();
     await tx.insert(users).values({
       companyId: hq.id,
       name: process.env.ADMIN_NAME?.trim() || "Platform Admin",

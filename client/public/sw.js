@@ -1,6 +1,6 @@
-/* myCMMS service worker: makes the app installable and quick to open.
+/* CMMSHub service worker: makes the app installable and quick to open.
    Never caches /api (live data). Built assets are cached; pages fall back to the cached app shell offline. */
-const CACHE = "mycmms-v2";
+const CACHE = "cmmshub-v3";
 const SHELL = ["/", "/m", "/manifest.webmanifest", "/icon-192.png", "/favicon.svg"];
 
 self.addEventListener("install", (e) => {
@@ -42,11 +42,11 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-// Push notifications from myCMMS (new requests, jobs assigned, daily stock summary).
+// Push notifications from CMMSHub (new requests, jobs assigned, daily stock summary).
 self.addEventListener("push", (e) => {
   let data = {};
-  try { data = e.data ? e.data.json() : {}; } catch { data = { title: "myCMMS", body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(data.title || "myCMMS", {
+  try { data = e.data ? e.data.json() : {}; } catch { data = { title: "CMMSHub", body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(data.title || "CMMSHub", {
     body: data.body || "",
     icon: "/icon-192.png",
     badge: "/icon-192.png",

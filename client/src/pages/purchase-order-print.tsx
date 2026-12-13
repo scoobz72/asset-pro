@@ -40,7 +40,7 @@ export default function PurchaseOrderPrint() {
             {po.status}: not an authorised order
           </div>
         )}
-        <div className="flex items-start justify-between border-b-2 border-[#102A45] pb-4 mb-4">
+        <div className="flex items-start justify-between border-b-2 border-[#1E2B5F] pb-4 mb-4">
           <div>
             <LogoFull className="text-2xl" />
             <div className="mt-2 font-semibold">{me?.companyName ?? ""}</div>
@@ -68,7 +68,7 @@ export default function PurchaseOrderPrint() {
             {po.expectedDate && <div>Required by: {formatDate(po.expectedDate)}</div>}
             {po.jobId && <div>Job ref: {po.jobId}</div>}
           </div>
-          <div className="border-2 border-[#102A45] rounded p-2 self-start">
+          <div className="border-2 border-[#1E2B5F] rounded p-2 self-start">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">Order currency</div>
             <div className="text-xl font-bold">{po.currency} ({currencySymbol(po.currency).trim()})</div>
             <div className="text-[10px] text-gray-500">All prices are in {po.currency}, excluding VAT.</div>
@@ -77,7 +77,7 @@ export default function PurchaseOrderPrint() {
 
         <table className="w-full border-collapse mb-3">
           <thead>
-            <tr className="bg-[#102A45] text-white">
+            <tr className="bg-[#1E2B5F] text-white">
               <th className="text-left p-1.5 w-8">#</th>
               <th className="text-left p-1.5">Description</th>
               <th className="text-left p-1.5 w-28">Our part no.</th>
@@ -101,7 +101,7 @@ export default function PurchaseOrderPrint() {
         </table>
 
         <div className="flex justify-end mb-6">
-          <div className="w-72 border-t-2 border-[#102A45] pt-2 text-right">
+          <div className="w-72 border-t-2 border-[#1E2B5F] pt-2 text-right">
             <div className="flex justify-between font-bold text-base"><span>Total (ex-VAT)</span><span>{formatMoney(po.total, po.currency)}</span></div>
             {po.currency !== HOME_CURRENCY && (
               <div className="text-[10px] text-gray-500 mt-1">Order placed in {po.currency}. Please invoice in {po.currency}.</div>

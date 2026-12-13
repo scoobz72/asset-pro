@@ -112,7 +112,7 @@ export async function sendTestPush(companyId: number, userId: number) {
   const keys = await getVapid();
   let delivered = 0;
   for (const s of subs) {
-    const r = await sendPush(s, { title: "myCMMS notifications are on", body: "This is a test. You'll get alerts like this on this device.", link: s.userAgent && MOBILE_UA.test(s.userAgent) ? "/m" : "/", tag: "test" }, keys);
+    const r = await sendPush(s, { title: "CMMSHub notifications are on", body: "This is a test. You'll get alerts like this on this device.", link: s.userAgent && MOBILE_UA.test(s.userAgent) ? "/m" : "/", tag: "test" }, keys);
     if (r === "ok") delivered++;
     if (r === "gone") await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
   }

@@ -79,7 +79,7 @@ export default function Settings({
           <Card>
             <CardHeader>
               <CardTitle>Application Preferences</CardTitle>
-              <CardDescription>Customise how myCMMS works for you.</CardDescription>
+              <CardDescription>Customise how CMMSHub works for you.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">

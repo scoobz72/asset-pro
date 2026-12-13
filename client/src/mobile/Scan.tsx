@@ -118,7 +118,7 @@ export default function Scan() {
         <Link href="/m" aria-label="Close scanner" className="size-11 flex items-center justify-center"><Icon name="close" className="size-6" /></Link>
         <span className="font-semibold">Scan a tag</span>
         {torch !== null ? (
-          <button type="button" aria-label={torch ? "Torch off" : "Torch on"} aria-pressed={torch} onClick={toggleTorch} className={`size-11 flex items-center justify-center rounded-lg ${torch ? "bg-[#F59E0B] text-[#102A45]" : ""}`}><Icon name="torch" /></button>
+          <button type="button" aria-label={torch ? "Torch off" : "Torch on"} aria-pressed={torch} onClick={toggleTorch} className={`size-11 flex items-center justify-center rounded-lg ${torch ? "bg-[#F28C28] text-[#1E2B5F]" : ""}`}><Icon name="torch" /></button>
         ) : <span className="size-11" />}
       </header>
     }>
@@ -126,15 +126,15 @@ export default function Scan() {
         <div className="relative w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden bg-black/40">
           <video ref={video} playsInline muted className="absolute inset-0 size-full object-cover" />
           {(["top-0 left-0 border-t-4 border-l-4 rounded-tl-2xl", "top-0 right-0 border-t-4 border-r-4 rounded-tr-2xl", "bottom-0 left-0 border-b-4 border-l-4 rounded-bl-2xl", "bottom-0 right-0 border-b-4 border-r-4 rounded-br-2xl"]).map((c) => (
-            <span key={c} className={`absolute size-12 m-3 border-[#F59E0B] ${c}`} />
+            <span key={c} className={`absolute size-12 m-3 border-[#F28C28] ${c}`} />
           ))}
-          {camera === "on" && <span className="absolute left-8 right-8 top-1/2 h-0.5 bg-[#F59E0B] shadow-[0_0_12px_#F59E0B] animate-pulse" />}
+          {camera === "on" && <span className="absolute left-8 right-8 top-1/2 h-0.5 bg-[#F28C28] shadow-[0_0_12px_#F28C28] animate-pulse" />}
           {camera !== "on" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-8 text-center text-sm text-[#C7D3E0]">
               <Icon name="scan" className="size-12 opacity-40" />
               {camera === "starting" && <p>Starting camera…</p>}
-              {camera === "denied" && <p>Camera access is blocked. Allow the camera for mycmms.co.uk in your browser settings, or type the code.</p>}
-              {camera === "unsupported" && <p>This browser can't read codes from the camera. Type the code, or point your phone's own camera at a myCMMS QR label to open it here.</p>}
+              {camera === "denied" && <p>Camera access is blocked. Allow the camera for cmmshub.co.uk in your browser settings, or type the code.</p>}
+              {camera === "unsupported" && <p>This browser can't read codes from the camera. Type the code, or point your phone's own camera at a CMMSHub QR label to open it here.</p>}
             </div>
           )}
         </div>

@@ -84,7 +84,7 @@ export function ReportFault() {
           <div className="grid grid-cols-3 gap-2">
             {([["Low", "When convenient"], ["Medium", "This shift"], ["High", "Now"]] as const).map(([u, help]) => (
               <button key={u} type="button" aria-pressed={urgency === u} onClick={() => setUrgency(u)}
-                className={cn("min-h-16 rounded-xl border-2 flex flex-col items-center justify-center", urgency === u ? "border-[#102A45] bg-white" : "border-[#E5EAF0] bg-[#F9FAFB]")}>
+                className={cn("min-h-16 rounded-xl border-2 flex flex-col items-center justify-center", urgency === u ? "border-[#1E2B5F] bg-white" : "border-[#E5EAF0] bg-[#F9FAFB]")}>
                 <span className="font-bold">{u}</span><span className="text-[11px] text-[#4B5E73]">{help}</span>
               </button>
             ))}
@@ -93,7 +93,7 @@ export function ReportFault() {
 
         <label className="bg-white rounded-xl px-4 py-3 flex items-center justify-between gap-3 min-h-14">
           <span><span className="block font-semibold">Line stopped</span><span className="text-xs text-[#4B5E73]">Production can't run until it's fixed</span></span>
-          <input type="checkbox" checked={stopped} onChange={(e) => setStopped(e.target.checked)} className="size-6 accent-[#102A45]" />
+          <input type="checkbox" checked={stopped} onChange={(e) => setStopped(e.target.checked)} className="size-6 accent-[#1E2B5F]" />
         </label>
 
         <Field label="Area"><input className={inputCls} value={area} onChange={(e) => setArea(e.target.value)} maxLength={200} placeholder="e.g. LINE 9, packing hall" /></Field>
@@ -106,7 +106,7 @@ export function ReportFault() {
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             <input className={inputCls} autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, ID or serial" />
-            <Link href="/m/scan" aria-label="Scan asset tag" className="size-12 shrink-0 rounded-xl bg-[#102A45] text-[#F59E0B] flex items-center justify-center"><Icon name="scan" /></Link>
+            <Link href="/m/scan" aria-label="Scan asset tag" className="size-12 shrink-0 rounded-xl bg-[#1E2B5F] text-[#F28C28] flex items-center justify-center"><Icon name="scan" /></Link>
           </div>
           <select className={inputCls} value={lineId} onChange={(e) => setLineId(e.target.value)} aria-label="Line or area">
             <option value="">All lines and areas</option>
@@ -168,7 +168,7 @@ export function RequestsList() {
           { value: "mine" as const, label: `Mine ${mine.length}` },
           { value: "done" as const, label: "Handled" },
         ]} />
-        <Link href="/m/report" className="min-h-14 rounded-2xl bg-[#F59E0B] text-[#102A45] font-bold flex items-center justify-center gap-2"><Icon name="alert" /> Report a fault</Link>
+        <Link href="/m/report" className="min-h-14 rounded-2xl bg-[#F28C28] text-[#1E2B5F] font-bold flex items-center justify-center gap-2"><Icon name="alert" /> Report a fault</Link>
         {isLoading ? <Spinner /> : shown.length === 0 ? <Empty icon="inbox" title={view === "triage" ? "Nothing waiting for triage" : "No requests"} /> : shown.map((r) => (
           <Card key={r.id} className="flex flex-col gap-1.5 py-3.5">
             <div className="flex items-center gap-2 text-xs">

@@ -22,7 +22,7 @@ function Ring({ value }: { value: number | null }) {
     <div className="relative size-14 shrink-0">
       <svg viewBox="0 0 36 36" className="size-14" role="img" aria-label={value === null ? "No shift today" : `Utilisation ${Math.round(value * 100)} percent`}>
         <circle cx="18" cy="18" r="15.5" fill="none" stroke="#E5EAF0" strokeWidth="4" />
-        <circle cx="18" cy="18" r="15.5" fill="none" stroke="#F59E0B" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${pct * c} ${c}`} transform="rotate(-90 18 18)" />
+        <circle cx="18" cy="18" r="15.5" fill="none" stroke="#F28C28" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${pct * c} ${c}`} transform="rotate(-90 18 18)" />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center text-[13px] font-bold">{value === null ? "—" : `${Math.round(value * 100)}%`}</span>
     </div>
@@ -62,8 +62,8 @@ export default function Today() {
 
   return (
     <Screen header={
-      <header className="bg-[#102A45] text-white flex items-center justify-between pl-4 pr-2 pt-[max(8px,env(safe-area-inset-top))] pb-1">
-        <div className="flex items-center gap-2.5"><LogoIcon className="size-8" /><span className="font-bold text-[17px]">myCMMS</span></div>
+      <header className="bg-[#1E2B5F] text-white flex items-center justify-between pl-4 pr-2 pt-[max(8px,env(safe-area-inset-top))] pb-1">
+        <div className="flex items-center gap-2.5"><LogoIcon className="size-8" /><span className="font-bold text-[17px]">CMMSHub</span></div>
         <div className="flex items-center">
           <button type="button" aria-label="Refresh" onClick={() => refetch()} className="size-11 flex items-center justify-center rounded-lg active:bg-white/10">
             <Icon name="refresh" className={cn("size-5", isFetching && "animate-spin")} />
@@ -72,7 +72,7 @@ export default function Today() {
         </div>
       </header>
     }>
-      <div className="bg-[#102A45] text-white px-5 pt-2 pb-14">
+      <div className="bg-[#1E2B5F] text-white px-5 pt-2 pb-14">
         <p className="text-sm text-[#C7D3E0]">{date} · {greeting()} {first}</p>
         <h1 className="text-[22px] font-bold leading-tight mt-1">{todo === 0 ? "Nothing due today" : `${todo} to do today`}</h1>
       </div>
@@ -91,8 +91,8 @@ export default function Today() {
         </Card>
 
         {timer && (
-          <Link href={`/m/job/${enc(timer.jobId)}`} className={cn("rounded-2xl px-4 py-3 flex items-center gap-3", timer.running ? "bg-[#F59E0B] text-[#102A45]" : "bg-white border-2 border-[#F59E0B]")}>
-            <span className={cn("size-2.5 rounded-full bg-[#102A45]", timer.running && "animate-pulse")} />
+          <Link href={`/m/job/${enc(timer.jobId)}`} className={cn("rounded-2xl px-4 py-3 flex items-center gap-3", timer.running ? "bg-[#F28C28] text-[#1E2B5F]" : "bg-white border-2 border-[#F28C28]")}>
+            <span className={cn("size-2.5 rounded-full bg-[#1E2B5F]", timer.running && "animate-pulse")} />
             <span className="flex-1 min-w-0 text-sm truncate"><strong>{timer.running ? "Timer running" : "Timer paused"}</strong> · {timer.jobId}</span>
             <span className="font-mono text-base font-medium">{fmtClock(seconds)}</span>
           </Link>
@@ -100,7 +100,7 @@ export default function Today() {
 
         <div className="grid grid-cols-3 gap-2">
           {[
-            { href: "/m/scan", icon: "scan", label: "Scan tag", tone: "text-[#102A45]" },
+            { href: "/m/scan", icon: "scan", label: "Scan tag", tone: "text-[#1E2B5F]" },
             { href: "/m/report", icon: "alert", label: "Report fault", tone: "text-[#B45309]" },
             { href: "/m/stock", icon: "box", label: "Find part", tone: "text-[#1D4ED8]" },
           ].map((a) => (
@@ -111,7 +111,7 @@ export default function Today() {
         </div>
 
         {day.newRequests > 0 && (
-          <Link href="/m/requests" className="bg-white rounded-2xl px-4 py-3 flex items-center gap-3 border-2 border-[#F59E0B]">
+          <Link href="/m/requests" className="bg-white rounded-2xl px-4 py-3 flex items-center gap-3 border-2 border-[#F28C28]">
             <Icon name="inbox" className="text-[#B45309]" />
             <span className="flex-1 text-sm"><strong>{day.newRequests} request{day.newRequests === 1 ? "" : "s"}</strong> waiting for triage</span>
             <Icon name="back" className="rotate-180 size-4 text-[#9AAABB]" />
@@ -157,13 +157,13 @@ export default function Today() {
           </Link>
         ))}
 
-        <Link href="/m/open" className="bg-[#102A45] text-white rounded-2xl px-4 py-3.5 flex items-center gap-3 mt-2 active:opacity-90" data-testid="link-open-jobs">
+        <Link href="/m/open" className="bg-[#1E2B5F] text-white rounded-2xl px-4 py-3.5 flex items-center gap-3 mt-2 active:opacity-90" data-testid="link-open-jobs">
           <Icon name="list" />
           <span className="flex-1 min-w-0">
             <span className="block font-semibold">Open jobs</span>
             <span className="block text-xs text-[#C7D3E0]">See every open job and take unassigned ones</span>
           </span>
-          {day.unassigned.length > 0 && <span className="rounded-full bg-[#F59E0B] text-[#102A45] text-xs font-bold px-2 py-0.5">{day.unassigned.length}{day.unassigned.length >= 10 ? "+" : ""} free</span>}
+          {day.unassigned.length > 0 && <span className="rounded-full bg-[#F28C28] text-[#1E2B5F] text-xs font-bold px-2 py-0.5">{day.unassigned.length}{day.unassigned.length >= 10 ? "+" : ""} free</span>}
           <span aria-hidden="true" className="text-[#C7D3E0] text-xl leading-none">›</span>
         </Link>
 

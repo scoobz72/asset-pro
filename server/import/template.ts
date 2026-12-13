@@ -5,8 +5,8 @@
 import ExcelJS from "exceljs";
 import { TABS, type TabKey, FIRST_DATA_ROW, HEADER_ROW, NOTES_ROW, MAX_ROWS_PER_TAB } from "./spec";
 
-const NAVY = "FF102A45";
-const AMBER = "FFF59E0B";
+const NAVY = "FF1E2B5F";
+const AMBER = "FFF28C28";
 const NOTE_FILL = "FFF1F5F9";
 /** Dropdowns and text formatting are applied to this many rows below the header. */
 const TEMPLATE_ROWS = 1000;
@@ -20,7 +20,7 @@ const READ_ME = [
   "1. Fill in the tabs you need. Leave the others empty: empty tabs are skipped. Navy headers are required columns.",
   "2. Keep row 1 (headers) as it is. Row 2 (grey) is a note and is ignored. Start your data on row 3.",
   "3. IDs are your own codes, e.g. SITE-01 or BIN-A01. They must be unique within each tab.",
-  "4. A reference (e.g. Site ID on Asset Locations) can point at a record that already exists in myCMMS, or at a row in this workbook.",
+  "4. A reference (e.g. Site ID on Asset Locations) can point at a record that already exists in CMMSHub, or at a row in this workbook.",
   "5. Existing IDs are updated; new IDs are created. A blank cell leaves an existing value unchanged. Nothing is ever deleted.",
   "6. Asset Spares: every asset you list gets exactly the parts listed for it here.",
   "7. Stock Qty changes are recorded as 'Import Adjustment' transactions.",
@@ -52,7 +52,7 @@ function addValidation(ws: ExcelJS.Worksheet, col: number, from: number, to: num
 
 export async function buildWorkbook(rows: ExampleRows = {}): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "myCMMS";
+  wb.creator = "CMMSHub";
   wb.created = new Date();
 
   const readMe = wb.addWorksheet("Read Me", { properties: { tabColor: { argb: AMBER } } });

@@ -14,7 +14,7 @@ import { Link } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 
 export const LAUNCH_YEAR = 2027;
-const PAGE_TITLE = "myCMMS – CMMS Software for Maintenance Teams | Join the 2027 Waiting List";
+const PAGE_TITLE = "CMMSHub – CMMS Software for Maintenance Teams | Join the 2027 Waiting List";
 
 const features = [
   {
@@ -65,11 +65,11 @@ export const faqs = [
     a: "A CMMS (computerised maintenance management system) is software that maintenance teams use to plan and record maintenance work, keep an asset register, manage spare parts and report on equipment performance.",
   },
   {
-    q: "When will myCMMS be available?",
+    q: "When will CMMSHub be available?",
     a: `The full release is planned for ${LAUNCH_YEAR}. Join the waiting list to hear first, and tick the early access box if you would like to try it before then.`,
   },
   {
-    q: "Who is myCMMS for?",
+    q: "Who is CMMSHub for?",
     a: "Maintenance and engineering teams in manufacturing, food production and other sites with equipment to look after, from a single site to multi-site operations.",
   },
   {
@@ -122,7 +122,7 @@ function WaitlistForm() {
         <CheckCircle2 className="size-10 text-green-500 mx-auto mb-3" />
         <h3 className="text-xl font-semibold mb-1">You're on the list</h3>
         <p className="text-muted-foreground">
-          Thanks, {form.name.split(" ")[0] || "and welcome"}. We'll email you with news about myCMMS
+          Thanks, {form.name.split(" ")[0] || "and welcome"}. We'll email you with news about CMMSHub
           {earlyAccess ? " and early access" : ""} ahead of the {LAUNCH_YEAR} release.
         </p>
       </div>
@@ -173,13 +173,13 @@ function WaitlistForm() {
       <div className="flex items-start gap-3">
         <Checkbox id="wl-early" checked={earlyAccess} onCheckedChange={(v) => setEarlyAccess(v === true)} />
         <Label htmlFor="wl-early" className="font-normal leading-snug">
-          I'd like early access to try myCMMS before the full release.
+          I'd like early access to try CMMSHub before the full release.
         </Label>
       </div>
       <div className="flex items-start gap-3">
         <Checkbox id="wl-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
         <Label htmlFor="wl-consent" className="font-normal leading-snug">
-          I agree to myCMMS emailing me about the release. You can ask us to remove you at any time.
+          I agree to CMMSHub emailing me about the release. You can ask us to remove you at any time.
           See our <a href="https://jhapphub.com/privacy" className="text-primary hover:underline" target="_blank" rel="noopener">privacy policy</a>.
         </Label>
       </div>
@@ -205,7 +205,7 @@ export default function Landing() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="px-6 lg:px-14 h-20 flex items-center justify-between border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
-        <a href="/" className="flex items-center" aria-label="myCMMS home">
+        <a href="/" className="flex items-center" aria-label="CMMSHub home">
           <LogoFull className="text-2xl md:text-3xl" />
         </a>
         <nav className="hidden md:flex gap-6 text-sm font-medium text-muted-foreground" aria-label="Main">
@@ -233,7 +233,7 @@ export default function Landing() {
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-blue-600">maintenance teams</span>
           </h1>
           <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mb-10 leading-relaxed">
-            myCMMS brings planned maintenance, breakdowns, your asset register, spare parts and
+            CMMSHub brings planned maintenance, breakdowns, your asset register, spare parts and
             purchasing into one system, with a mobile app for engineers. Built by a CMMS manager for
             the shop floor.
           </p>
@@ -298,7 +298,7 @@ export default function Landing() {
                   <h2>Join the waiting list</h2>
                 </CardTitle>
                 <CardDescription>
-                  myCMMS launches in full in {LAUNCH_YEAR}. Sign up to hear first, and tick early access
+                  CMMSHub launches in full in {LAUNCH_YEAR}. Sign up to hear first, and tick early access
                   if you'd like to try it sooner.
                 </CardDescription>
               </CardHeader>
@@ -341,7 +341,7 @@ export default function Landing() {
               <img src="/jhapphub-logo.png" alt="JHAPPHUB" width={362} height={111} loading="lazy" decoding="async"
                 className="h-10 w-auto rounded-lg" />
             </a>
-            <p>myCMMS is a product of JHAPPHUB LTD · Company number 17508587</p>
+            <p>CMMSHub is a product of JHAPPHUB LTD · Company number 17508587</p>
             <p>© {new Date().getFullYear()} JHAPPHUB LTD</p>
           </div>
         </div>

@@ -24,7 +24,7 @@ export async function buildCustomReportEmail(companyId: number, rawParams: unkno
     db.select({ name: companies.name }).from(companies).where(eq(companies.id, companyId)),
     db.select().from(savedReports).where(and(eq(savedReports.companyId, companyId), eq(savedReports.id, params.savedReportId))),
   ]);
-  const appUrl = (process.env.APP_URL || "https://mycmms.co.uk").replace(/\/+$/, "");
+  const appUrl = (process.env.APP_URL || "https://cmmshub.co.uk").replace(/\/+$/, "");
   const companyName = company?.name ?? "Your company";
   const today = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" }).format(new Date());
   if (!saved) {
@@ -45,13 +45,14 @@ export async function buildCustomReportEmail(companyId: number, rawParams: unkno
   const more = r.totalRows > rows.length ? `<p style="font-size:13px">Showing ${rows.length} of ${r.totalRows}. Open the report for the rest.</p>` : "";
   const link = `${appUrl}/reports?tab=designer&report=${saved.id}`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2937;max-width:900px">
-<h1 style="font-size:20px;margin:0 0 4px;color:#102A45">${escapeHtml(title)}</h1>
+<p style="margin:0 0 14px;font:800 18px/1 Arial,sans-serif;letter-spacing:0.5px"><span style="color:#1E2B5F">CMMS</span><span style="color:#F28C28">HUB</span></p>
+<h1 style="font-size:20px;margin:0 0 4px;color:#1E2B5F">${escapeHtml(title)}</h1>
 <p style="margin:0;color:#555;font-size:13px">${escapeHtml(companyName)} · ${escapeHtml(today)}</p>
 <p style="font-size:13px;color:#555">${escapeHtml(r.description)}${saved.description ? ` · ${escapeHtml(saved.description)}` : ""}</p>
 ${table}
 ${more}
 <p style="margin-top:20px;font-size:14px"><a href="${escapeHtml(link)}" style="color:#1d4ed8">Open the report</a></p>
-<p style="font-size:12px;color:#777">You get this because a manager at ${escapeHtml(companyName)} added you to a scheduled myCMMS report.</p>
+<p style="font-size:12px;color:#777">You get this because a manager at ${escapeHtml(companyName)} added you to a scheduled CMMSHub report.</p>
 </div>`;
   const text = [title, `${companyName} · ${today}`, r.description, "",
     r.columns.map((c) => c.label).join(" | "),

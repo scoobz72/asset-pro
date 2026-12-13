@@ -207,7 +207,7 @@ export function EngineeringKpis() {
           <Card className="print-avoid-break print:shadow-none">
             <CardHeader>
               <CardTitle className="text-base">Other common engineering KPIs</CardTitle>
-              <CardDescription>Widely used in maintenance, but they need data myCMMS doesn't hold yet.</CardDescription>
+              <CardDescription>Widely used in maintenance, but they need data CMMSHub doesn't hold yet.</CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="text-sm space-y-1.5">

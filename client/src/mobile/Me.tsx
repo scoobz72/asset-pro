@@ -29,9 +29,9 @@ export function AuditRun() {
     <Screen header={<TopBar title={`Audit${mineList[0]?.expectedLocation ? `: ${mineList[0].expectedLocation}` : ""}`} sub={`${done} of ${mineList.length} checked`} back="/m" />}>
       <div className="p-4 flex flex-col gap-2.5">
         <div className="h-2 rounded-full bg-[#E5EAF0] overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={mineList.length} aria-valuenow={done}>
-          <div className="h-full bg-[#F59E0B] transition-all" style={{ width: `${mineList.length ? (done / mineList.length) * 100 : 0}%` }} />
+          <div className="h-full bg-[#F28C28] transition-all" style={{ width: `${mineList.length ? (done / mineList.length) * 100 : 0}%` }} />
         </div>
-        <Link href="/m/scan" className="min-h-14 rounded-2xl bg-[#102A45] text-white font-semibold flex items-center justify-center gap-2"><Icon name="scan" className="text-[#F59E0B]" /> Scan next asset</Link>
+        <Link href="/m/scan" className="min-h-14 rounded-2xl bg-[#1E2B5F] text-white font-semibold flex items-center justify-center gap-2"><Icon name="scan" className="text-[#F28C28]" /> Scan next asset</Link>
         <p className="text-xs text-[#4B5E73]">Scanning a tag opens the asset with "It's here" and "Not here" buttons. You can also tick assets off below.</p>
         {isLoading ? <Spinner /> : mineList.length === 0 ? <Empty icon="check" title="No audits found" /> : mineList.map((a) => {
           const open = a.status === "Pending" || a.status === "Scheduled";
@@ -81,7 +81,7 @@ export function MePage() {
     <Screen header={<TopBar title="Me" />}>
       <div className="p-4 flex flex-col gap-3">
         <Card className="flex items-center gap-3">
-          <span className="size-12 rounded-full bg-[#102A45] text-white flex items-center justify-center text-lg font-bold">{(me?.name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
+          <span className="size-12 rounded-full bg-[#1E2B5F] text-white flex items-center justify-center text-lg font-bold">{(me?.name ?? "?").split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
           <div className="min-w-0">
             <p className="font-bold truncate">{me?.name}</p>
             <p className="text-sm text-[#4B5E73] truncate">{me?.role} · {(me as any)?.companyName}</p>
@@ -100,7 +100,7 @@ export function MePage() {
 
         {!standalone && (
           <Card className="flex flex-col gap-2.5">
-            <div className="flex items-center gap-3"><LogoIcon className="size-10" /><div><p className="font-bold">Install myCMMS</p><p className="text-xs text-[#4B5E73]">Opens full screen from your home screen, like an app.</p></div></div>
+            <div className="flex items-center gap-3"><LogoIcon className="size-10" /><div><p className="font-bold">Install CMMSHub</p><p className="text-xs text-[#4B5E73]">Opens full screen from your home screen, like an app.</p></div></div>
             {canInstall ? (
               <Btn variant="amber" onClick={async () => { await deferredPrompt?.prompt(); deferredPrompt = null; setCanInstall(false); }}><Icon name="download" /> Add to home screen</Btn>
             ) : ios ? (

@@ -1,13 +1,13 @@
 {
-  "name": "myCMMS",
-  "short_name": "myCMMS",
+  "name": "CMMSHub",
+  "short_name": "CMMSHub",
   "description": "Maintenance jobs, time, parts and fault reports on the shop floor.",
   "start_url": "/m",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#102A45",
-  "theme_color": "#102A45",
+  "background_color": "#1E2B5F",
+  "theme_color": "#1E2B5F",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

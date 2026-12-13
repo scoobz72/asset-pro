@@ -21,7 +21,7 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
         <Icon name="search" className="absolute left-3 top-3.5 text-[#4B5E73]" />
         <input className={cn(inputCls, "pl-10")} type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       </label>
-      <Link href="/m/scan" aria-label="Scan a label" className="size-12 rounded-xl bg-[#102A45] text-[#F59E0B] flex items-center justify-center"><Icon name="scan" strokeWidth={2.2} /></Link>
+      <Link href="/m/scan" aria-label="Scan a label" className="size-12 rounded-xl bg-[#1E2B5F] text-[#F28C28] flex items-center justify-center"><Icon name="scan" strokeWidth={2.2} /></Link>
     </div>
   );
 }
@@ -58,7 +58,7 @@ export function StockList() {
       <div className="p-4 flex flex-col gap-2.5">
         <SearchBox value={q} onChange={setQ} placeholder="Part name, number or bin" />
         <div className="flex gap-2">
-          <button type="button" aria-pressed={lowOnly} onClick={() => setLowOnly(!lowOnly)} className={cn("min-h-9 px-3 rounded-full text-sm font-semibold", lowOnly ? "bg-[#102A45] text-white" : "bg-white")}>Low stock {lowCount}</button>
+          <button type="button" aria-pressed={lowOnly} onClick={() => setLowOnly(!lowOnly)} className={cn("min-h-9 px-3 rounded-full text-sm font-semibold", lowOnly ? "bg-[#1E2B5F] text-white" : "bg-white")}>Low stock {lowCount}</button>
         </div>
         {assetId && common.length > 0 && !q && (
           <>
@@ -185,7 +185,7 @@ export function IssueToJob() {
       <div className="p-4 flex flex-col gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="Search parts" />
         {picked && (
-          <Card className="border-2 border-[#F59E0B] flex flex-col gap-3.5">
+          <Card className="border-2 border-[#F28C28] flex flex-col gap-3.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0"><p className="text-[17px] font-bold">{picked.name}</p><p className="text-[13px] text-[#4B5E73]"><span className="font-mono">{picked.id}</span>{picked.binId ? ` · Bin ${picked.binId}` : ""}</p></div>
               <button type="button" aria-label="Choose another part" onClick={() => setPicked(null)} className="size-9 flex items-center justify-center text-[#4B5E73]"><Icon name="close" /></button>
@@ -206,7 +206,7 @@ export function IssueToJob() {
             {picked.stock <= 0 ? <p className="rounded-xl bg-red-50 text-red-800 text-sm p-3">None in stock. Ask purchasing, or raise a PO for this job on the full site.</p>
               : picked.stock - qty < picked.minStock
                 ? <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">Stock will be <strong>{picked.stock - qty}</strong>, below the minimum of {picked.minStock}. It will show in restock suggestions.</p>
-                : <p className="text-sm text-[#4B5E73]">Stock after issue: <strong className="text-[#102A45]">{picked.stock - qty}</strong></p>}
+                : <p className="text-sm text-[#4B5E73]">Stock after issue: <strong className="text-[#1E2B5F]">{picked.stock - qty}</strong></p>}
           </Card>
         )}
         {!q.trim() && !picked && common.length > 0 && (

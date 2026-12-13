@@ -101,7 +101,7 @@ export default function MobileJob() {
   return (
     <Screen
       header={
-        <div className="bg-[#102A45] text-white">
+        <div className="bg-[#1E2B5F] text-white">
           <TopBar dark back="/m" title={<span className="font-mono text-sm font-medium text-[#C7D3E0]">{job.id}</span>}
             right={<Link href={`/jobs/${enc(job.id)}`} aria-label="Open on full site" className="size-11 flex items-center justify-center"><Icon name="desktop" /></Link>} />
           <div className="px-5 pb-4 flex flex-col gap-1.5">
@@ -124,7 +124,7 @@ export default function MobileJob() {
         <div className="flex gap-2.5">
           {job.status !== "In Progress" && <Btn variant="outline" className="h-[52px]" disabled={busy} onClick={() => setStatus("In Progress", "Job started")}>Start</Btn>}
           <Btn className="flex-1 h-[52px] text-base" disabled={busy} onClick={() => setSheet("complete")}>
-            <Icon name="check" className="text-[#F59E0B]" strokeWidth={2.8} /> Complete job
+            <Icon name="check" className="text-[#F28C28]" strokeWidth={2.8} /> Complete job
           </Btn>
         </div>
       )}
@@ -153,7 +153,7 @@ export default function MobileJob() {
                   </div>
                   <button type="button" disabled={busy} onClick={here && timer!.running ? pause : start}
                     aria-label={here && timer!.running ? "Pause timer" : "Start timer"}
-                    className="size-16 rounded-full bg-[#F59E0B] text-[#102A45] flex items-center justify-center active:scale-95 transition-transform disabled:opacity-50">
+                    className="size-16 rounded-full bg-[#F28C28] text-[#1E2B5F] flex items-center justify-center active:scale-95 transition-transform disabled:opacity-50">
                     <Icon name={here && timer!.running ? "pause" : "play"} className="size-7" />
                   </button>
                 </div>
@@ -179,7 +179,7 @@ export default function MobileJob() {
             {job.templateName && <p className="text-xs text-[#4B5E73] -mt-1">{job.templateName}</p>}
             {steps.map((st) => (
               <label key={st.id} className={cn("flex items-start gap-3 min-h-12 border-t border-[#E5EAF0] pt-2", st.done && "text-[#4B5E73]")}>
-                <input type="checkbox" className="size-6 mt-0.5 accent-[#102A45] shrink-0" checked={st.done} disabled={busy || done}
+                <input type="checkbox" className="size-6 mt-0.5 accent-[#1E2B5F] shrink-0" checked={st.done} disabled={busy || done}
                   onChange={(e) => tick(st.id, e.target.checked)} />
                 <span className="text-sm flex-1">
                   <span className={cn(st.done && "line-through")}>{st.id}. {st.text}</span>
@@ -224,7 +224,7 @@ export default function MobileJob() {
         <Card className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <h2 className="text-[15px] font-bold">Parts used</h2>
-            {!done && <Link href={`/m/issue/${enc(job.id)}`} className="min-h-9 px-3 rounded-lg bg-[#102A45] text-white text-[13px] font-semibold flex items-center gap-1"><Icon name="plus" className="size-4" strokeWidth={2.4} /> Issue part</Link>}
+            {!done && <Link href={`/m/issue/${enc(job.id)}`} className="min-h-9 px-3 rounded-lg bg-[#1E2B5F] text-white text-[13px] font-semibold flex items-center gap-1"><Icon name="plus" className="size-4" strokeWidth={2.4} /> Issue part</Link>}
           </div>
           {parts.length === 0 ? <p className="text-sm text-[#4B5E73]">No parts issued.</p> : parts.map((p) => (
             <div key={p.partId} className="flex items-center justify-between gap-3 text-sm border-t border-[#E5EAF0] pt-2">
@@ -304,7 +304,7 @@ export default function MobileJob() {
           {here && <p className="text-sm rounded-xl bg-[#FEF3C7] text-[#78350F] p-3">Your timer will stop and book {bookH} h first.</p>}
           {job.totals.hours === 0 && !here && <p className="text-sm rounded-xl bg-[#FEF3C7] text-[#78350F] p-3">No time is booked on this job. Add your hours first so utilisation is right.</p>}
           <Field label="Closing note (optional)"><textarea className={textareaCls} rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} placeholder="Fault found, fix, and anything to watch" /></Field>
-          <Btn className="h-12" disabled={busy || openRequired > 0 || unsigned > 0} onClick={complete}><Icon name="check" className="text-[#F59E0B]" strokeWidth={2.8} /> Complete</Btn>
+          <Btn className="h-12" disabled={busy || openRequired > 0 || unsigned > 0} onClick={complete}><Icon name="check" className="text-[#F28C28]" strokeWidth={2.8} /> Complete</Btn>
         </div>
       </Sheet>
     </Screen>

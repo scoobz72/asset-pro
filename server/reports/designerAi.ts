@@ -69,7 +69,7 @@ function systemPrompt(today: string, values: Awaited<ReturnType<typeof knownValu
       .filter((f) => showCost || f.type !== "money")
       .map((f) => `${f.key} (${f.type}${f.hint ? `; ${f.hint}` : ""}) = ${f.label}`),
   }));
-  return `You build reports for myCMMS, a maintenance management system used by UK engineering teams.
+  return `You build reports for CMMSHub, a maintenance management system used by UK engineering teams.
 Always answer by calling the build_report tool exactly once (never reply with text only). Turn the user's request into ONE report. Today is ${today} (UK). Weeks run Monday to Sunday.
 
 Data sources and their fields:
