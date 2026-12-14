@@ -61,7 +61,7 @@ nano .env     # check it
 In `.env`, set `ADMIN_EMAIL`, `ADMIN_NAME` and `ADMIN_BOOTSTRAP_PASSWORD` (8+ characters).
 On first start this creates the "MyCMMS HQ" company with you as platform admin. After you
 have signed in, remove the `ADMIN_BOOTSTRAP_PASSWORD` line and run
-`pm2 restart assetpro --update-env`.
+`pm2 startOrReload deploy/ecosystem.config.cjs --update-env` (this reloads the settings from `.env`).
 
 ## 5. Build and start
 
@@ -101,7 +101,7 @@ Waiting-list sign-ups from the home page are saved (Companies page) and emailed 
    **Verified**.
 2. Create an API key with sending access, then in `~/assetpro/.env` set `RESEND_API_KEY`,
    `MAIL_FROM` and `NOTIFY_EMAIL` (see `deploy/env.example`), and run
-   `pm2 restart assetpro --update-env`.
+   `pm2 startOrReload deploy/ecosystem.config.cjs --update-env` (this reloads the settings from `.env`).
 3. Make sure the `info@mycmms.co.uk` mailbox (or a forward) exists at IONOS.
 
 If an email can't be sent, the sign-up is still saved and the reason is in

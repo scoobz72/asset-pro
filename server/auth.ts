@@ -48,6 +48,18 @@ async function ensureSessionTable() {
  *   yet, the platform's own company and its admin account are created. If the platform
  *   admin exists but has no password, the bootstrap password is assigned to it.
  */
+/**
+ * Refuses to start on a database that isn't CMMSHub's (e.g. a DATABASE_URL meant for
+ * another app on the same server), before the credential clean-up below can touch it.
+ */
+async function assertOwnDatabase() {
+  const result = await db.execute(sql`select to_regclass('public.jobs') is not null and to_regclass('public.maintenance_requests') is not null as ok, current_database() as name`);
+  const row = (result as any).rows?.[0] ?? (result as any)[0];
+  if (!row?.ok) {
+    throw new Error(`DATABASE_URL points at database "${row?.name}", which has no CMMSHub tables. Check DATABASE_URL in ~/assetpro/.env and that no other DATABASE_URL is set in the shell or PM2.`);
+  }
+}
+
 async function prepareCredentials() {
   const cleared = await db
     .update(users)
@@ -123,6 +135,7 @@ export async function setupAuth(app: Express) {
     throw new Error("SESSION_SECRET must be set");
   }
 
+  await assertOwnDatabase();
   await ensureSessionTable();
   await prepareCredentials();
 
