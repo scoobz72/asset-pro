@@ -61,7 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 export default function Jobs() {
   const [searchTerm, setSearchTerm] = useSearchParam();
-  const STATUSES = ["Not completed", "Open", "Scheduled", "In Progress", "Completed"];
+  const STATUSES = ["Not completed", "Overdue", "Open", "Scheduled", "In Progress", "Completed"];
   const [statusFilter, setStatusFilter] = useUrlFilter<string | null>("status", (raw) => (raw && STATUSES.includes(raw) ? raw : null));
   // ?within=7 (days): jobs completed — or, for other statuses, raised — in the last N days.
   const [withinDays, setWithinDays] = useUrlFilter<string | null>("within", (raw) => (raw && /^\d{1,3}$/.test(raw) ? raw : null));
@@ -109,7 +109,11 @@ export default function Jobs() {
   const filteredJobs = jobsList.filter(job => {
     const asset = assetsList.find((a) => a.id === job.assetId);
     const assignee = usersList.find((u) => u.id === job.assigneeId);
-    const matchesStatus = !statusFilter ? true : statusFilter === "Not completed" ? job.status !== "Completed" : job.status === statusFilter;
+    const todayUk = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+    const matchesStatus = !statusFilter ? true
+      : statusFilter === "Not completed" ? job.status !== "Completed"
+      : statusFilter === "Overdue" ? job.status !== "Completed" && !!job.dueDate && String(job.dueDate).slice(0, 10) < todayUk
+      : job.status === statusFilter;
     let matchesWithin = true;
     if (withinDays) {
       const since = Date.now() - Number(withinDays) * 86_400_000;
@@ -352,7 +356,7 @@ export default function Jobs() {
         <div className="flex items-center gap-2 pt-4 text-sm" data-testid="active-job-filter">
           <span className="text-muted-foreground">Showing</span>
           <Badge variant="secondary">
-            {statusFilter === "Not completed" ? "Open jobs (not completed)" : statusFilter ?? "All jobs"}
+            {statusFilter === "Not completed" ? "Open jobs (not completed)" : statusFilter === "Overdue" ? "Overdue jobs (past their due date)" : statusFilter ?? "All jobs"}
             {withinDays ? ` · ${statusFilter === "Completed" ? "completed" : "raised"} in the last ${withinDays} days` : ""}
           </Badge>
           <Button variant="ghost" size="sm" className="h-7" onClick={() => { setStatusFilter(null); setWithinDays(null); }}>Clear filter</Button>
@@ -381,6 +385,9 @@ export default function Jobs() {
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem checked={statusFilter === null} onCheckedChange={() => { setStatusFilter(null); setWithinDays(null); }}>
               All
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked={statusFilter === "Overdue"} onCheckedChange={() => setStatusFilter("Overdue")}>
+              Overdue
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem checked={statusFilter === "Not completed"} onCheckedChange={() => setStatusFilter("Not completed")}>
               Not completed

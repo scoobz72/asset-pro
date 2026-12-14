@@ -12,7 +12,7 @@ import { getShifts, savePattern, deletePattern, addAbsence, deleteAbsence, Shift
 import { engineeringKpis } from "./kpi/kpis";
 import { scheduleAreaAudit, scheduleAuditSchema, AuditError } from "./audits";
 import {
-  onJobCreated, onJobAssigned, listNotifications, unreadCount, markRead, resolvePrefs, getVapid, sendTestPush, sendStockSummary,
+  onJobCreated, onJobAssigned, onJobCompleted, liveNotifications, listNotifications, unreadCount, markRead, resolvePrefs, getVapid, sendTestPush, sendStockSummary,
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
@@ -635,9 +635,11 @@ export async function registerRoutes(
     if (data.assigneeId && before && before.assigneeId !== data.assigneeId && job.status !== "Completed") {
       onJobAssigned(companyId, job, req.user?.id);
     }
-    // A completed PM job moves its schedule on (floating schedules count from today).
-    if (before && before.status !== "Completed" && job.status === "Completed" && job.pmScheduleId) {
-      await onPmJobCompleted(companyId, job).catch((err) => console.error("[ppm] completion:", err instanceof Error ? err.message : err));
+    if (before && before.status !== "Completed" && job.status === "Completed") {
+      // A completed PM job moves its schedule on (floating schedules count from today).
+      if (job.pmScheduleId) await onPmJobCompleted(companyId, job).catch((err) => console.error("[ppm] completion:", err instanceof Error ? err.message : err));
+      // Fixed breakdowns go to the leads; the person who raised the request hears it's done.
+      void onJobCompleted(companyId, job, req.user?.id);
     }
     res.json(job);
   });
@@ -935,6 +937,28 @@ export async function registerRoutes(
   // ===== NOTIFICATIONS =====
   app.get("/api/notifications", async (req, res) => {
     res.json(await listNotifications(companyOf(req), req.user!.id, Math.min(100, Number(req.query.limit) || 40)));
+  });
+  /**
+   * Live bell: a Server-Sent Events stream that announces each new notification for the signed-in
+   * person the moment it's created, so open pages update without waiting for the next refresh.
+   */
+  app.get("/api/notifications/stream", (req, res) => {
+    const key = `${companyOf(req)}:${req.user!.id}`;
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no", // nginx: pass events straight through
+    });
+    res.write("retry: 10000\n\n");
+    const send = (n: unknown) => res.write(`event: notification\ndata: ${JSON.stringify(n)}\n\n`);
+    liveNotifications.on(key, send);
+    // A comment every 25 s keeps proxies (nginx times out at 120 s) from closing the stream.
+    const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
+    req.on("close", () => {
+      clearInterval(ping);
+      liveNotifications.off(key, send);
+    });
   });
   app.get("/api/notifications/unread-count", async (req, res) => {
     res.json({ unread: await unreadCount(companyOf(req), req.user!.id) });

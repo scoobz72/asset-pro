@@ -104,15 +104,25 @@ export const UTILISATION_TARGET = { low: 0.7, high: 0.85 } as const;
 
 /**
  * Notification kinds. `roles` = who can receive it (null = everyone); `defaultOn` = roles it's on for
- * until the person changes it. Phone push follows the same default once they've enabled push on a device.
+ * until the person changes it. `devices` = where its pushes go: phones (engineers on the floor),
+ * desktop browsers (stores and planning), or both. Every kind still shows in the bell everywhere.
  */
 const LEADS = ["Lead", "Manager", "Admin", "PlatformAdmin"];
 export const NOTIFY_KINDS = {
-  job_assigned: { label: "Jobs assigned to me", help: "When a job is given to you, or a request is turned into a job for you.", roles: null, defaultOn: null },
-  request_new: { label: "New fault requests", help: "Each request submitted on the Request Portal or the mobile app, for triage.", roles: LEADS, defaultOn: LEADS },
-  job_unassigned: { label: "New jobs with nobody assigned", help: "A job was created but no one has it yet.", roles: LEADS, defaultOn: LEADS },
-  request_update: { label: "Updates on my requests", help: "When a request you raised becomes a job, or is rejected.", roles: null, defaultOn: null },
-  stock_daily: { label: "Daily stock summary", help: "Each morning at 7:00: parts out of stock and at or below their minimum.", roles: null, defaultOn: LEADS },
+  job_assigned: { label: "Jobs assigned to me", help: "When a job is given to you, or a request is turned into a job for you.", roles: null, defaultOn: null, devices: "mobile" },
+  request_new: { label: "New fault requests", help: "Each request submitted on the Request Portal or the mobile app, for triage. Line-stopped requests are flagged as urgent.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
+  breakdown: { label: "Breakdowns", help: "A High or Critical breakdown job is raised, and when it's fixed (with how long it was down).", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
+  job_unassigned: { label: "New jobs with nobody assigned", help: "A job was created but no one has it yet.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
+  request_update: { label: "Updates on my requests", help: "When a request you raised becomes a job, is fixed, or is rejected.", roles: null, defaultOn: null, devices: "mobile" },
+  job_overdue: { label: "Overdue jobs", help: "Each morning at 7:00: your jobs past their due date (Leads also get the team total).", roles: null, defaultOn: null, devices: "mobile" },
+  util_daily: { label: "My day recap", help: "Each weekday at 17:00: hours booked against your shift (utilisation) and jobs completed.", roles: null, defaultOn: null, devices: "mobile" },
+  team_daily: { label: "Team day recap", help: "Each weekday at 17:00: team utilisation, jobs completed, breakdowns, PPM done and overdue jobs.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
+  stock_low: { label: "Low stock alerts", help: "Straight away when a part drops to its minimum stock or runs out.", roles: LEADS, defaultOn: LEADS, devices: "desktop" },
+  stock_daily: { label: "Daily stock summary", help: "Each morning at 7:00: parts out of stock and at or below their minimum.", roles: null, defaultOn: LEADS, devices: "desktop" },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_KINDS;
+export type NotifyDevices = "mobile" | "desktop" | "all";
+export const NOTIFY_DEVICE_LABELS: Record<NotifyDevices, string> = { mobile: "Phone", desktop: "Desktop", all: "Phone and desktop" };
+/** The end-of-day recaps (utilisation and team), UK time, Monday to Friday. */
+export const DAY_RECAP_HOUR = 17;
 export const STOCK_DIGEST_HOUR = 7;

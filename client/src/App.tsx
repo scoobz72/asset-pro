@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { lazy, Suspense, useState } from "react";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { useLiveNotifications } from "@/lib/liveNotifications";
 import NotFound from "@/pages/not-found";
 import Auth from "@/pages/auth";
 import Landing from "@/pages/landing";
@@ -73,6 +74,7 @@ function Router({ defaultLandingPage, setDefaultLandingPage, isPlatformAdmin }: 
 function AppContent() {
   const { data: currentUser, isLoading: authLoading } = useCurrentUser();
   const isAuthenticated = !!currentUser;
+  useLiveNotifications(isAuthenticated);
   const [defaultLandingPage, setDefaultLandingPage] = useState("/");
   const [location, setLocation] = useLocation();
   const isMobileApp = location === "/m" || location.startsWith("/m/");

@@ -10,7 +10,7 @@ import { currentEndpoint, disablePush, enablePush, pushState, type PushState } f
 import { errorMessage } from "@/components/po";
 
 type Settings = {
-  kinds: { kind: string; label: string; help: string; app: boolean; push: boolean }[];
+  kinds: { kind: string; label: string; help: string; app: boolean; push: boolean; devices?: string; deviceLabel?: string }[];
   vapidPublicKey: string;
   devices: { id: number; userAgent: string | null; createdAt: string; endpointHost: string; endpoint: string }[];
 };
@@ -84,7 +84,10 @@ export function NotificationSettings({ compact = false }: { compact?: boolean })
           {data.kinds.map((k) => (
             <div key={k.kind} className="contents">
               <div className="min-w-0">
-                <p className="text-sm font-medium">{k.label}</p>
+                <p className="text-sm font-medium">
+                  {k.label}
+                  {k.deviceLabel && <span className="ml-1.5 align-middle rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Push: {k.deviceLabel}</span>}
+                </p>
                 {!compact && <p className="text-xs text-muted-foreground">{k.help}</p>}
               </div>
               <div className="w-12 flex justify-center"><Switch checked={k.app} onCheckedChange={(v) => setPref(k.kind, "app", v)} disabled={busy} aria-label={`${k.label} in the app`} /></div>
@@ -92,7 +95,7 @@ export function NotificationSettings({ compact = false }: { compact?: boolean })
             </div>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground mt-3">Push goes to every device you've turned notifications on for. The stock summary comes once a day at 7:00, only when something is low or out.</p>
+        <p className="text-xs text-muted-foreground mt-3">Phone alerts (jobs, requests, breakdowns, overdue work, day recaps) push to your phones; stock alerts push to your desktop browsers. Everything also shows in the bell on every device, straight away. Morning digests come at 7:00 and day recaps at 17:00 on weekdays, only when there's something to report.</p>
       </div>
 
       {data.devices.length > 0 && (

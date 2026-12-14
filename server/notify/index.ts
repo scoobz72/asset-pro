@@ -2,17 +2,26 @@
  * Notifications: writes the in-app list (the bell) and sends phone/browser pushes, each per the
  * person's settings. Sending never blocks or fails the request that caused it.
  */
-import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { EventEmitter } from "node:events";
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  appSettings, companies, inventory, notificationRuns, notifications, pushSubscriptions, users,
+  appSettings, companies, inventory, jobs, maintenanceRequests, notificationRuns, notifications, pushSubscriptions, users,
 } from "@shared/schema";
-import { NOTIFY_KINDS, STOCK_DIGEST_HOUR, type NotifyKind } from "@shared/constants";
+import { DAY_RECAP_HOUR, NOTIFY_DEVICE_LABELS, NOTIFY_KINDS, STOCK_DIGEST_HOUR, type NotifyDevices, type NotifyKind } from "@shared/constants";
 import { generateVapidKeys, sendPush, type VapidKeys } from "./webpush";
 
 type Prefs = Record<string, { app?: boolean; push?: boolean }>;
 type Recipient = { id: number; name: string; role: string; notifyPrefs: Prefs };
-export type NotifyMessage = { kind: NotifyKind; title: string; body?: string | null; link?: string | null };
+/** `urgent` keeps the alert on screen until it's dealt with, and vibrates harder on phones. */
+export type NotifyMessage = { kind: NotifyKind; title: string; body?: string | null; link?: string | null; urgent?: boolean; tag?: string };
+
+/**
+ * Live updates for open pages: every new bell item is announced here, keyed by
+ * `<companyId>:<userId>`, and the /api/notifications/stream route forwards it at once.
+ */
+export const liveNotifications = new EventEmitter();
+liveNotifications.setMaxListeners(0);
 
 const MOBILE_UA = /Mobi|Android|iPhone|iPad/i;
 
@@ -25,7 +34,8 @@ export function resolvePrefs(role: string, prefs: Prefs) {
     if (k.roles && !(k.roles as readonly string[]).includes(role)) return [];
     const on = k.defaultOn ? (k.defaultOn as readonly string[]).includes(role) : true;
     const p = prefs?.[kind] ?? {};
-    return [{ kind, label: k.label, help: k.help, app: p.app ?? on, push: p.push ?? on }];
+    const devices = (k.devices ?? "all") as NotifyDevices;
+    return [{ kind, label: k.label, help: k.help, app: p.app ?? on, push: p.push ?? on, devices, deviceLabel: NOTIFY_DEVICE_LABELS[devices] }];
   });
 }
 
@@ -73,9 +83,10 @@ export async function notify(companyId: number, to: { ids?: number[]; roles?: re
       if (p.push) pushTo.push(u.id);
     }
     if (appTo.length) {
-      await db.insert(notifications).values(appTo.map((userId) => ({
+      const rows = await db.insert(notifications).values(appTo.map((userId) => ({
         companyId, userId, kind: msg.kind, title: msg.title.slice(0, 200), body: msg.body?.slice(0, 1000) ?? null, link: msg.link ?? null,
-      })));
+      }))).returning({ id: notifications.id, userId: notifications.userId });
+      for (const row of rows) liveNotifications.emit(`${companyId}:${row.userId}`, { id: row.id, kind: msg.kind, title: msg.title, body: msg.body ?? null, urgent: !!msg.urgent });
     }
     if (pushTo.length) await pushToUsers(companyId, pushTo, msg);
   } catch (err) {
@@ -90,17 +101,27 @@ export function mobileLink(link: string | null | undefined): string {
   if (job) return `/m/job/${job[1]}`;
   if (link.startsWith("/request-portal")) return "/m/requests";
   if (link.startsWith("/inventory")) return "/m/stock?low=1";
+  if (link.startsWith("/reports")) return "/m";
   return link.startsWith("/m") ? link : "/m";
 }
 
+/** Daily digests replace yesterday's on the lock screen rather than stacking up. */
+const REPLACING_TAGS = new Set<NotifyKind>(["stock_daily", "job_overdue", "util_daily", "team_daily"]);
+
 async function pushToUsers(companyId: number, userIds: number[], msg: NotifyMessage) {
-  const subs = await db.select().from(pushSubscriptions)
-    .where(and(eq(pushSubscriptions.companyId, companyId), inArray(pushSubscriptions.userId, userIds)));
+  const devices = (NOTIFY_KINDS[msg.kind].devices ?? "all") as NotifyDevices;
+  const subs = (await db.select().from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.companyId, companyId), inArray(pushSubscriptions.userId, userIds))))
+    // Phone alerts go to phones and desktop alerts to desktop browsers (the bell shows both everywhere).
+    .filter((s) => devices === "all" || (devices === "mobile") === MOBILE_UA.test(s.userAgent ?? ""));
   if (!subs.length) return;
   const keys = await getVapid();
   await Promise.all(subs.map(async (s) => {
     const link = s.userAgent && MOBILE_UA.test(s.userAgent) ? mobileLink(msg.link) : (msg.link ?? "/");
-    const result = await sendPush(s, { title: msg.title, body: msg.body ?? "", link, tag: msg.kind === "stock_daily" ? msg.kind : undefined }, keys);
+    const result = await sendPush(s, {
+      title: msg.title, body: msg.body ?? "", link, urgent: !!msg.urgent,
+      tag: msg.tag ?? (REPLACING_TAGS.has(msg.kind) ? msg.kind : undefined),
+    }, keys);
     if (result === "gone") await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
     else if (result === "ok") await db.update(pushSubscriptions).set({ lastOkAt: new Date() }).where(eq(pushSubscriptions.id, s.id));
   }));
@@ -133,10 +154,12 @@ async function userIdByName(companyId: number, name: string | null | undefined) 
 type JobLike = { id: string; title: string; priority?: string | null; type?: string | null; assetId?: string | null; assigneeId?: number | null };
 const jobLine = (j: JobLike) => [j.type, j.priority, j.assetId].filter(Boolean).join(" · ");
 
-export function onRequestSubmitted(companyId: number, r: { id: string; title: string; urgency: string; assetId?: string | null; area?: string | null; requestedBy: string }, actorId?: number | null) {
+export function onRequestSubmitted(companyId: number, r: { id: string; title: string; urgency: string; assetId?: string | null; area?: string | null; requestedBy: string; description?: string | null }, actorId?: number | null) {
+  const stopped = /^LINE STOPPED/i.test(r.description ?? "");
   void notify(companyId, { roles: LEAD_ROLES }, {
     kind: "request_new",
-    title: `${r.urgency === "High" ? "Urgent request" : "New request"}: ${r.title}`,
+    urgent: stopped || r.urgency === "High",
+    title: `${stopped ? "LINE STOPPED" : r.urgency === "High" ? "Urgent request" : "New request"}: ${r.title}`,
     body: [r.id, r.assetId ?? r.area, `from ${r.requestedBy}`, r.urgency !== "High" ? `${r.urgency} urgency` : null].filter(Boolean).join(" · "),
     link: "/request-portal",
   }, actorId);
@@ -152,6 +175,14 @@ export function onJobAssigned(companyId: number, job: JobLike, actorId?: number 
 /** A new job: tell the assignee, or the leads if nobody has it. */
 export function onJobCreated(companyId: number, job: JobLike & { status?: string | null }, actorId?: number | null) {
   if (job.status === "Completed") return;
+  if (job.type === "Breakdown" && (job.priority === "Critical" || job.priority === "High")) {
+    void notify(companyId, { roles: LEAD_ROLES }, {
+      kind: "breakdown", urgent: job.priority === "Critical",
+      title: `${job.priority} breakdown: ${job.title}`,
+      body: [job.id, job.assetId, job.assigneeId ? null : "nobody assigned yet"].filter(Boolean).join(" · "),
+      link: `/jobs/${encodeURIComponent(job.id)}`,
+    }, actorId);
+  }
   if (job.assigneeId) return onJobAssigned(companyId, job, actorId);
   void notify(companyId, { roles: LEAD_ROLES }, {
     kind: "job_unassigned", title: `New job needs assigning: ${job.title}`, body: [job.id, jobLine(job)].filter(Boolean).join(" · "), link: `/jobs/${encodeURIComponent(job.id)}`,
@@ -174,6 +205,138 @@ export async function onRequestRejected(companyId: number, r: { id: string; titl
   void notify(companyId, { ids: [requester] }, {
     kind: "request_update", title: `Request not actioned: ${r.title}`, body: [r.id, r.rejectionReason].filter(Boolean).join(" · "), link: "/request-portal",
   }, actorId);
+}
+
+/**
+ * A job was completed: a fixed breakdown tells the leads how long it was down, and whoever
+ * raised the request behind it hears that it's done.
+ */
+export async function onJobCompleted(companyId: number, job: JobLike & { createdAt: Date; completedAt?: Date | null }, actorId?: number | null) {
+  try {
+    if (job.type === "Breakdown") {
+      const hours = ((job.completedAt ?? new Date()).getTime() - job.createdAt.getTime()) / 3_600_000;
+      const down = hours < 1 ? `${Math.max(1, Math.round(hours * 60))} min` : hours < 48 ? `${Math.round(hours * 10) / 10} h` : `${Math.round(hours / 24)} days`;
+      void notify(companyId, { roles: LEAD_ROLES }, {
+        kind: "breakdown", title: `Breakdown fixed: ${job.title}`,
+        body: [job.id, job.assetId, `${down} from raised to fixed`].filter(Boolean).join(" · "),
+        link: `/jobs/${encodeURIComponent(job.id)}`,
+      }, actorId);
+    }
+    const reqs = await db.select({ id: maintenanceRequests.id, title: maintenanceRequests.title, requestedBy: maintenanceRequests.requestedBy })
+      .from(maintenanceRequests).where(and(eq(maintenanceRequests.companyId, companyId), eq(maintenanceRequests.jobId, job.id)));
+    for (const r of reqs) {
+      const id = await userIdByName(companyId, r.requestedBy);
+      if (!id) continue;
+      void notify(companyId, { ids: [id] }, {
+        kind: "request_update", title: `Fixed: ${r.title}`, body: `Your request ${r.id} was completed as job ${job.id}.`,
+        link: `/jobs/${encodeURIComponent(job.id)}`,
+      }, actorId);
+    }
+  } catch (err) {
+    console.error("[notify] job completed:", (err as Error).message);
+  }
+}
+
+/* -------------------------------------------------------------------- low stock, as it happens */
+
+const stockAlerted = new Map<string, { level: "low" | "out"; at: number }>();
+const STOCK_REALERT_MS = 12 * 3_600_000;
+
+/**
+ * Called by the stock ledger when a movement takes a part down to its minimum or to zero.
+ * Waits a moment and re-reads the part, so a movement that was rolled back sends nothing,
+ * and alerts once per part per level (low, then out) every 12 hours at most.
+ */
+export function queueStockCheck(companyId: number, partId: string) {
+  setTimeout(() => {
+    void (async () => {
+      const [p] = await db.select({ id: inventory.id, name: inventory.name, stock: inventory.stock, minStock: inventory.minStock, unit: inventory.unit, reorderQty: inventory.reorderQty })
+        .from(inventory).where(and(eq(inventory.companyId, companyId), eq(inventory.id, partId)));
+      if (!p) return;
+      const level = p.stock <= 0 ? "out" : p.minStock > 0 && p.stock <= p.minStock ? "low" : null;
+      const key = `${companyId}:${partId}`;
+      if (!level) { stockAlerted.delete(key); return; }
+      const last = stockAlerted.get(key);
+      if (last && last.level === level && Date.now() - last.at < STOCK_REALERT_MS) return;
+      stockAlerted.set(key, { level, at: Date.now() });
+      await notify(companyId, { roles: LEAD_ROLES }, {
+        kind: "stock_low", urgent: level === "out",
+        title: level === "out" ? `Out of stock: ${p.name}` : `Low stock: ${p.name}`,
+        body: [p.id, `${p.stock} ${p.unit ?? ""} left`.replace(/\s+left/, " left"), p.minStock > 0 ? `minimum ${p.minStock}` : null, p.reorderQty ? `reorder ${p.reorderQty}` : null].filter(Boolean).join(" · "),
+        link: `/inventory?stock=low&q=${encodeURIComponent(p.id)}`,
+        tag: `stock_low:${p.id}`,
+      });
+    })().catch((err) => console.error("[notify] stock check:", (err as Error).message));
+  }, 2000).unref?.();
+}
+
+/* -------------------------------------------------------------------- morning: overdue jobs */
+
+export async function sendOverdueDigest(companyId: number, today: string) {
+  const overdue = await db.select({ id: jobs.id, title: jobs.title, type: jobs.type, assigneeId: jobs.assigneeId, dueDate: jobs.dueDate })
+    .from(jobs).where(and(eq(jobs.companyId, companyId), ne(jobs.status, "Completed"), sql`${jobs.dueDate} is not null and left(${jobs.dueDate}::text, 10) < ${today}`));
+  if (!overdue.length) return 0;
+  const byPerson = new Map<number, typeof overdue>();
+  for (const j of overdue) if (j.assigneeId) byPerson.set(j.assigneeId, [...(byPerson.get(j.assigneeId) ?? []), j]);
+  for (const [userId, list] of Array.from(byPerson)) {
+    await notify(companyId, { ids: [userId] }, {
+      kind: "job_overdue",
+      title: list.length === 1 ? `1 job overdue: ${list[0].title}` : `${list.length} of your jobs are overdue`,
+      body: list.slice(0, 4).map((j) => `${j.id} ${j.title}`).join(" · ") + (list.length > 4 ? ` and ${list.length - 4} more` : ""),
+      link: "/jobs?status=Overdue",
+    });
+  }
+  const pm = overdue.filter((j) => j.type === "Planned").length;
+  const bd = overdue.filter((j) => j.type === "Breakdown").length;
+  const unassigned = overdue.filter((j) => !j.assigneeId).length;
+  await notify(companyId, { roles: LEAD_ROLES }, {
+    kind: "job_overdue",
+    title: `Team: ${overdue.length} job${overdue.length === 1 ? "" : "s"} overdue`,
+    body: [pm ? `${pm} PM` : null, bd ? `${bd} breakdown` : null, overdue.length - pm - bd ? `${overdue.length - pm - bd} other` : null, unassigned ? `${unassigned} unassigned` : null].filter(Boolean).join(" · "),
+    link: "/jobs?status=Overdue",
+  });
+  return overdue.length;
+}
+
+/* -------------------------------------------------------------------- end of day: utilisation recap */
+
+const pctText = (u: number | null) => (u === null ? "no shift" : `${Math.round(u * 100)}%`);
+const hrs = (n: number) => `${Math.round(n * 10) / 10} h`;
+
+export async function sendDayRecap(companyId: number, today: string) {
+  const { engineeringKpis } = await import("../kpi/kpis");
+  const k = await engineeringKpis(companyId, today, today, "Admin");
+  const done = await db.select({ assigneeId: jobs.assigneeId, type: jobs.type }).from(jobs)
+    .where(and(eq(jobs.companyId, companyId), sql`(${jobs.completedAt} at time zone 'Europe/London')::date = ${today}::date`));
+  const raised = await db.select({ type: jobs.type }).from(jobs)
+    .where(and(eq(jobs.companyId, companyId), sql`(${jobs.createdAt} at time zone 'Europe/London')::date = ${today}::date`));
+  const engineers = k.utilisation.engineers.filter((e) => e.available > 0 || e.booked > 0);
+  if (!engineers.length && !done.length) return false; // a day nobody worked: say nothing
+
+  for (const e of engineers) {
+    const mine = done.filter((j) => j.assigneeId === e.userId).length;
+    await notify(companyId, { ids: [e.userId] }, {
+      kind: "util_daily",
+      title: `Your day: ${hrs(e.booked)} booked (${pctText(e.utilisation)})`,
+      body: [e.available > 0 ? `of ${hrs(e.available)} on shift` : "no shift today", `${mine} job${mine === 1 ? "" : "s"} completed`,
+        e.booked > 0 ? `${hrs(e.planned)} planned, ${hrs(e.reactive)} reactive` : "no hours booked yet – book them before you go"].join(" · "),
+      link: "/m/me",
+    });
+  }
+  const team = k.utilisation.team;
+  const overdue = k.kpis.find((x) => x.key === "overdue")?.value ?? 0;
+  const pmDone = done.filter((j) => j.type === "Planned").length;
+  const breakdowns = raised.filter((j) => j.type === "Breakdown").length;
+  const low = engineers.filter((e) => e.available > 0 && e.booked === 0).map((e) => e.name.split(" ")[0]);
+  await notify(companyId, { roles: LEAD_ROLES }, {
+    kind: "team_daily",
+    title: `Team today: ${pctText(team.utilisation)} utilisation`,
+    body: [`${hrs(team.booked)} of ${hrs(team.available)} booked`, `${done.length} jobs done (${pmDone} PM)`,
+      `${breakdowns} breakdown${breakdowns === 1 ? "" : "s"} raised`, `${overdue} overdue`,
+      low.length ? `no hours booked: ${low.slice(0, 4).join(", ")}${low.length > 4 ? "…" : ""}` : null].filter(Boolean).join(" · "),
+    link: "/reports",
+  });
+  return true;
 }
 
 /* -------------------------------------------------------------------- daily stock summary */
@@ -208,11 +371,24 @@ const ukParts = () => {
 };
 
 /** Once per company per day, from 07:00 UK time; the run table makes it safe across restarts. */
+/** Claims a once-per-day run for a company; false if it has already run today. */
+async function claim(companyId: number, kind: string, date: string) {
+  const rows = await db.insert(notificationRuns).values({ companyId, kind, runDate: date }).onConflictDoNothing().returning();
+  return rows.length > 0;
+}
+
 async function dailyTick() {
   const { date, hour } = ukParts();
   if (hour < STOCK_DIGEST_HOUR) return;
   const all = await db.select({ id: companies.id }).from(companies);
+  const weekday = !["Sat", "Sun"].includes(new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/London" }).format(new Date()));
   for (const c of all) {
+    if (await claim(c.id, "job_overdue", date)) {
+      await sendOverdueDigest(c.id, date).catch((err) => console.error("[notify] overdue digest failed:", err.message));
+    }
+    if (weekday && hour >= DAY_RECAP_HOUR && await claim(c.id, "day_recap", date)) {
+      await sendDayRecap(c.id, date).catch((err) => console.error("[notify] day recap failed:", err.message));
+    }
     const claimed = await db.insert(notificationRuns).values({ companyId: c.id, kind: "stock_daily", runDate: date })
       .onConflictDoNothing().returning();
     if (!claimed.length) continue;

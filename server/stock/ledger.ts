@@ -10,6 +10,7 @@ import { inventory, stockLots, stockTakes, stockTransactions, jobs, assets } fro
 import type { StockMovementInput, StockTransaction } from "@shared/schema";
 import { STOCK_IN_TYPES, STOCK_OUT_TYPES, type StockMovementType } from "@shared/constants";
 import { allocateFifo, averageUnitCost } from "./fifo";
+import { queueStockCheck } from "../notify";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -155,6 +156,13 @@ export async function recordMovement(
     ...(type === "Job Issue" ? { lastUsed: today } : {}),
     ...(REPLENISH.has(type) ? { lastReplenished: today } : {}),
   }).where(and(eq(inventory.companyId, companyId), eq(inventory.id, part.id)));
+
+  // Low-stock alert the moment a part reaches its minimum or runs out (not for imports, which set
+  // many parts at once; the morning summary covers those). Sent after a short re-check, so a
+  // movement that's rolled back alerts nobody.
+  const crossedMin = part.minStock > 0 && part.stock > part.minStock && newStock <= part.minStock;
+  const ranOut = part.stock > 0 && newStock <= 0;
+  if (delta < 0 && (crossedMin || ranOut) && type !== "Import Adjustment") queueStockCheck(companyId, part.id);
 
   const [txn] = await tx.insert(stockTransactions).values({
     companyId,

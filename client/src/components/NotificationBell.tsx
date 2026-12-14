@@ -20,6 +20,7 @@ export function timeAgo(iso: string) {
 
 export const KIND_DOT: Record<string, string> = {
   request_new: "bg-amber-500", job_assigned: "bg-blue-600", job_unassigned: "bg-orange-600", request_update: "bg-green-600", stock_daily: "bg-red-600",
+  stock_low: "bg-red-600", breakdown: "bg-red-700", job_overdue: "bg-amber-700", util_daily: "bg-teal-600", team_daily: "bg-teal-700",
 };
 
 export function useUnread() {
