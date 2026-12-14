@@ -2,6 +2,8 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Button } from "@/components/ui/button";
+import { ReportDownload } from "@/components/ReportDownload";
+
 import { Printer } from "lucide-react";
 import { useJobs, useAssets, useDashboardSummary } from "@/hooks/use-data";
 import { useMemo, useState } from "react";
@@ -101,10 +103,18 @@ export default function Reports() {
           <h1 className="text-3xl font-bold tracking-tight">Reports</h1>
           <p className="text-muted-foreground mt-1">Maintenance analytics from your live data.</p>
         </div>
-        <Button variant="outline" onClick={() => window.print()} className="print:hidden">
-          <Printer className="mr-2 h-4 w-4" />
-          Print / Save as PDF
-        </Button>
+        <div className="flex gap-2 print:hidden">
+          {tab !== "designer" && (
+            <ReportDownload
+              target={() => document.getElementById(`report-tab-${tab}`)}
+              title={tab === "assets" ? "Asset report" : "Maintenance overview"}
+            />
+          )}
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer className="mr-2 h-4 w-4" />
+            Print
+          </Button>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={changeTab}>
@@ -117,9 +127,10 @@ export default function Reports() {
         <ReportDesigner />
       </TabsContent>
       <TabsContent value="assets">
-        <AssetReport />
+        <div id="report-tab-assets"><AssetReport /></div>
       </TabsContent>
       <TabsContent value="overview">
+      <div id="report-tab-overview">
       <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2 print:gap-4">
         <Card className="print-avoid-break print:shadow-none">
           <CardHeader>
@@ -208,6 +219,7 @@ export default function Reports() {
       </div>
 
       <EngineeringKpis />
+      </div>
       </TabsContent>
       </Tabs>
     </Layout>

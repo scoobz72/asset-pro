@@ -2,7 +2,7 @@
  * Report Designer tab: saved reports for everyone; for Report Designers, an AI
  * "ask a question" box and a field-by-field builder, with chart, save and schedule.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Bot, ChevronDown, ChevronUp, FileBarChart, Loader2, Play, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScheduleReportDialog } from "@/components/ScheduleReportDialog";
+import { ReportDownload } from "@/components/ReportDownload";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -479,8 +480,9 @@ function ResultView({ result, loaded, meta, busy, onSave, canEditLoaded, onChart
   const chartData = useMemo(() => grouped ? result.rows.slice(0, 50).map((r) => ({ ...r, __label: String(r[labelKey] ?? "") })) : [], [result, grouped, labelKey]);
   const chart = grouped ? result.spec.chart : "none";
 
+  const cardRef = useRef<HTMLDivElement>(null);
   return (
-    <Card className="print:shadow-none">
+    <Card className="print:shadow-none" ref={cardRef} data-report-result>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -490,6 +492,7 @@ function ResultView({ result, loaded, meta, busy, onSave, canEditLoaded, onChart
             {result.hiddenMoney && <p className="mt-1 text-xs text-muted-foreground">Cost and value fields are only shown to Managers and Admins.</p>}
           </div>
           <div className="flex flex-wrap gap-2 print:hidden">
+            <ReportDownload size="sm" target={() => cardRef.current} title={loaded?.name ?? result.title} subtitle={result.description} testId="button-download-custom-report" />
             {grouped && (
               <Select value={chart} onValueChange={(v) => onChart(v as ReportSpec["chart"])}>
                 <SelectTrigger className="h-9 w-32" aria-label="Chart"><SelectValue /></SelectTrigger>
