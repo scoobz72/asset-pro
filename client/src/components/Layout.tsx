@@ -77,7 +77,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <aside className="hidden md:flex print:hidden w-64 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
         <div className="p-6 flex items-center gap-3">
           <LogoIcon className="size-8" />
-          <span className="text-lg tracking-tight"><span className="font-normal">my</span><span className="font-extrabold">CMMS</span></span>
+          <span className="text-lg font-extrabold tracking-tight" aria-label="CMMSHub">CMMS<span className="text-[#F28C28]">HUB</span></span>
         </div>
         
         <nav className="flex-1 px-4 py-4 space-y-1">
@@ -128,7 +128,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <SheetContent side="left" className="w-64 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border">
                  <div className="p-6 flex items-center gap-3">
                   <LogoIcon className="size-8" />
-                  <span className="text-lg tracking-tight"><span className="font-normal">my</span><span className="font-extrabold">CMMS</span></span>
+                  <span className="text-lg font-extrabold tracking-tight" aria-label="CMMSHub">CMMS<span className="text-[#F28C28]">HUB</span></span>
                 </div>
                 <nav className="px-4 py-4 space-y-1">
                   {navigation.map((item) => (
