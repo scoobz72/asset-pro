@@ -22,14 +22,6 @@ export const companies = pgTable("companies", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** When each person last opened each menu section (for the "new since" counters on the menu). */
-export const menuSeen = pgTable("menu_seen", {
-  companyId: companyId(),
-  userId: integer("user_id").notNull(),
-  section: text("section").notNull(),
-  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.companyId, t.userId, t.section], name: "menu_seen_pkey" })]);
-
 /** Each customer's own logo (shown in the app, report downloads, purchase orders and the request portal). */
 export const companyLogos = pgTable("company_logos", {
   companyId: integer("company_id").primaryKey().references(() => companies.id),
@@ -60,6 +52,15 @@ export const accessRequests = pgTable("access_requests", {
 });
 
 const companyId = () => integer("company_id").notNull().references(() => companies.id);
+
+/** When each person last opened each menu section (for the "new since" counters on the menu). */
+export const menuSeen = pgTable("menu_seen", {
+  companyId: companyId(),
+  userId: integer("user_id").notNull(),
+  section: text("section").notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.companyId, t.userId, t.section], name: "menu_seen_pkey" })]);
+
 
 export const users = pgTable("users", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
