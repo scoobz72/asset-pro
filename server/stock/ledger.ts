@@ -12,6 +12,7 @@ import { STOCK_IN_TYPES, STOCK_OUT_TYPES, type StockMovementType } from "@shared
 import { allocateFifo, averageUnitCost } from "./fifo";
 import { queueStockCheck } from "../notify";
 import { resolveMovementRoom, roomsOf, RoomError } from "./rooms";
+import { markBinsCounted } from "./cycle";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -254,6 +255,8 @@ export async function setStockTo(
 export interface StockTakeResult {
   counted: number;
   adjusted: number;
+  /** Bins stamped as counted today (cycle check). */
+  binsCounted: number;
   /** Net value change of the adjustments, £. */
   valueChange: number;
 }
@@ -261,6 +264,7 @@ export interface StockTakeResult {
 /** Records a stock take: one stock_takes row per part, and an adjustment for each difference. */
 export async function recordStockTake(
   companyId: number, counts: { partId: string; counted: number; storeRoomId?: string | null; reason?: string | null }[], actor: Actor, reference?: string | null,
+  binIds: string[] = [],
 ): Promise<StockTakeResult> {
   const seen = new Set<string>();
   for (const c of counts) {
@@ -272,6 +276,8 @@ export async function recordStockTake(
     let adjusted = 0;
     let valueChange = 0;
     const today = ukToday();
+    // Cycle check: every bin this count covers is stamped as counted today.
+    const countedBins = new Set<string>(binIds);
     for (const c of counts) {
       const part = await lockPart(tx, companyId, c.partId);
       // A count is for one store room: the one given, or the part's only one.
@@ -281,6 +287,8 @@ export async function recordStockTake(
       if (c.storeRoomId && !room) room = undefined; // counted in a store room it isn't in yet: expected 0
       const expected = c.storeRoomId ? (room?.stock ?? 0) : room ? room.stock : part.stock;
       const storeRoomId = c.storeRoomId ?? room?.storeRoomId ?? null;
+      const binOfCount = room ? room.binId : rooms.length === 0 ? part.binId : null;
+      if (binOfCount) countedBins.add(binOfCount);
       await tx.insert(stockTakes).values({ companyId, partId: part.id, expected, counted: c.counted, userName: actor.name, storeRoomId });
       if (c.counted !== expected) {
         const txn = await recordMovement(tx, companyId, {
@@ -293,6 +301,7 @@ export async function recordStockTake(
       await tx.update(inventory).set({ lastStockTaken: today })
         .where(and(eq(inventory.companyId, companyId), eq(inventory.id, part.id)));
     }
-    return { counted: counts.length, adjusted, valueChange: round2(valueChange) };
+    const binsCounted = await markBinsCounted(tx, companyId, Array.from(countedBins));
+    return { counted: counts.length, adjusted, valueChange: round2(valueChange), binsCounted };
   });
 }

@@ -102,11 +102,12 @@ export function mobileLink(link: string | null | undefined): string {
   if (link.startsWith("/request-portal")) return "/m/requests";
   if (link.startsWith("/inventory")) return "/m/stock?low=1";
   if (link.startsWith("/reports")) return "/m";
+  if (link.startsWith("/stock-take")) return "/m/stores";
   return link.startsWith("/m") ? link : "/m";
 }
 
 /** Daily digests replace yesterday's on the lock screen rather than stacking up. */
-const REPLACING_TAGS = new Set<NotifyKind>(["stock_daily", "job_overdue", "util_daily", "team_daily"]);
+const REPLACING_TAGS = new Set<NotifyKind>(["stock_daily", "job_overdue", "util_daily", "team_daily", "cycle_count"]);
 
 async function pushToUsers(companyId: number, userIds: number[], msg: NotifyMessage) {
   const devices = (NOTIFY_KINDS[msg.kind].devices ?? "all") as NotifyDevices;
@@ -350,6 +351,28 @@ export async function sendDayRecap(companyId: number, today: string) {
   return true;
 }
 
+/* -------------------------------------------------------------------- weekly: bins due a cycle count */
+
+export async function sendCycleCountDigest(companyId: number) {
+  const { cycleList } = await import("../stock/cycle");
+  const due = (await cycleList(companyId)).filter((b) => b.status !== "Counted" && b.status !== "Due soon");
+  if (!due.length) return 0;
+  const byRoom = new Map<string, { overdue: number; never: number }>();
+  for (const b of due) {
+    const r = byRoom.get(b.storeRoomName) ?? { overdue: 0, never: 0 };
+    if (b.status === "Never counted") r.never++; else r.overdue++;
+    byRoom.set(b.storeRoomName, r);
+  }
+  await notify(companyId, { roles: LEAD_ROLES }, {
+    kind: "cycle_count",
+    title: `${due.length} bin${due.length === 1 ? "" : "s"} due a cycle count`,
+    body: Array.from(byRoom).slice(0, 5).map(([room, n]) => `${room}: ${n.overdue + n.never}${n.never ? ` (${n.never} never counted)` : ""}`).join(" · ")
+      + (byRoom.size > 5 ? ` and ${byRoom.size - 5} more store rooms` : ""),
+    link: "/stock-take?mode=cycle",
+  });
+  return due.length;
+}
+
 /* -------------------------------------------------------------------- daily stock summary */
 
 export async function stockSummary(companyId: number) {
@@ -396,6 +419,10 @@ async function dailyTick() {
   for (const c of all) {
     if (await claim(c.id, "job_overdue", date)) {
       await sendOverdueDigest(c.id, date).catch((err) => console.error("[notify] overdue digest failed:", err.message));
+    }
+    // Mondays: bins due their inventory cycle check.
+    if (new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Europe/London" }).format(new Date()) === "Mon" && await claim(c.id, "cycle_count", date)) {
+      await sendCycleCountDigest(c.id).catch((err) => console.error("[notify] cycle count digest failed:", err.message));
     }
     if (weekday && hour >= DAY_RECAP_HOUR && await claim(c.id, "day_recap", date)) {
       await sendDayRecap(c.id, date).catch((err) => console.error("[notify] day recap failed:", err.message));

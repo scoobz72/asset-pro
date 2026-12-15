@@ -195,7 +195,8 @@ export function BinPage() {
   const inRoomBin = new Set(stockRows.filter((r) => (r.binId ?? "").toLowerCase() === id.toLowerCase()).map((r) => r.partId));
   const inBin = (parts as Part[]).filter((p) => inRoomBin.has(p.id) || (p.binId ?? "").toLowerCase() === id.toLowerCase());
   return (
-    <Screen header={<TopBar title={`Bin ${bin?.id ?? id}`} sub={bin?.description ?? undefined} back="/m/stock" />}>
+    <Screen header={<TopBar title={`Bin ${bin?.id ?? id}`} back="/m/stock"
+      sub={[bin?.description, bin ? (bin.lastCountedAt ? `Counted ${new Date(`${String(bin.lastCountedAt).slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "Never counted") : null].filter(Boolean).join(" · ") || undefined} />}>
       <div className="p-4 flex flex-col gap-2.5">
         {isLoading ? <Spinner /> : inBin.length === 0 ? <Empty icon="box" title="Nothing recorded in this bin" /> : inBin.map((p) => <PartRow key={p.id} p={p} href={`/m/part/${enc(p.id)}`} />)}
       </div>

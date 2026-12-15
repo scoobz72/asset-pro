@@ -118,6 +118,7 @@ export const NOTIFY_KINDS = {
   util_daily: { label: "My day recap", help: "Each weekday at 17:00: hours booked against your shift (utilisation) and jobs completed.", roles: null, defaultOn: null, devices: "mobile" },
   team_daily: { label: "Team day recap", help: "Each weekday at 17:00: team utilisation, jobs completed, breakdowns, PPM done and overdue jobs.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
   stock_low: { label: "Low stock alerts", help: "Straight away when a part drops to its minimum stock or runs out.", roles: LEADS, defaultOn: LEADS, devices: "desktop" },
+  cycle_count: { label: "Bins due a cycle count", help: "Mondays at 7:00: bins due or overdue for their inventory cycle check, by store room.", roles: LEADS, defaultOn: LEADS, devices: "all" },
   stock_daily: { label: "Daily stock summary", help: "Each morning at 7:00: parts out of stock and at or below their minimum.", roles: null, defaultOn: LEADS, devices: "desktop" },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_KINDS;

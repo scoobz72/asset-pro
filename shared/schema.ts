@@ -101,6 +101,8 @@ export const storeRooms = pgTable("store_rooms", {
   id: text("id").notNull(),
   name: text("name").notNull(),
   siteId: text("site_id").notNull(),
+  /** Inventory cycle check: how often each bin here is counted (a bin can override it). */
+  countEveryMonths: integer("count_every_months").notNull().default(6),
   companyId: companyId(),
 }, (t) => [
   primaryKey({ columns: [t.companyId, t.id], name: "store_rooms_pkey" }),
@@ -111,6 +113,10 @@ export const bins = pgTable("bins", {
   id: text("id").notNull(),
   storeRoomId: text("store_room_id").notNull(),
   description: text("description"),
+  /** UK date the bin was last counted (stock take / cycle check). */
+  lastCountedAt: date("last_counted_at"),
+  /** Count cycle for this bin; null = the store room's. */
+  countEveryMonths: integer("count_every_months"),
   companyId: companyId(),
 }, (t) => [
   primaryKey({ columns: [t.companyId, t.id], name: "bins_pkey" }),
@@ -862,8 +868,13 @@ export const insertSiteSchema = createInsertSchema(sites).omit({ companyId: true
 export const insertLocationSchema = createInsertSchema(locations, {
   type: () => z.enum(LOCATION_TYPES).optional(),
 }).omit({ companyId: true });
-export const insertStoreRoomSchema = createInsertSchema(storeRooms).omit({ companyId: true });
-export const insertBinSchema = createInsertSchema(bins).omit({ companyId: true });
+export const insertStoreRoomSchema = createInsertSchema(storeRooms, {
+  countEveryMonths: () => z.number().int().min(1, "At least every month").max(60, "At most every 60 months").optional(),
+}).omit({ companyId: true });
+export const insertBinSchema = createInsertSchema(bins, {
+  countEveryMonths: () => z.number().int().min(1, "At least every month").max(60, "At most every 60 months").nullable().optional(),
+  lastCountedAt: () => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullable().optional(),
+}).omit({ companyId: true });
 export const insertAssetSchema = createInsertSchema(assets, {
   health: (s) => s.int().min(0).max(100),
   criticality: () => z.enum(CRITICALITIES).nullable().optional(),
@@ -928,9 +939,11 @@ export const stockTakeSchema = z.object({
     storeRoomId: z.string().trim().min(1).max(50).optional().nullable(),
     /** Why the count differs (e.g. "Damaged"); saved as the adjustment's reference. */
     reason: z.string().trim().max(100).optional().nullable(),
-  }).strict()).min(1).max(5000),
+  }).strict()).max(5000),
+  /** Bins checked in this count (cycle check), stamped as counted today even if empty. */
+  binIds: z.array(z.string().trim().min(1).max(50)).max(2000).optional(),
   reference: z.string().trim().max(200).optional().nullable(),
-}).strict();
+}).strict().refine((v) => v.counts.length > 0 || (v.binIds?.length ?? 0) > 0, "Count at least one part or bin");
 export type StockTakeInput = z.infer<typeof stockTakeSchema>;
 export const insertPurchaseOrderSchema = createInsertSchema(purchaseOrders, {
   total: () => numericInput.optional(),

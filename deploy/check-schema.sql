@@ -58,3 +58,5 @@ SELECT company_id, part_id, store_room_id, bin_id, stock, min_stock, reorder_qty
 SELECT store_room_id FROM stock_transactions LIMIT 0;
 SELECT store_room_id FROM stock_takes LIMIT 0;
 SELECT store_room_id FROM purchase_order_lines LIMIT 0;
+SELECT count_every_months FROM store_rooms LIMIT 0;
+SELECT last_counted_at, count_every_months FROM bins LIMIT 0;

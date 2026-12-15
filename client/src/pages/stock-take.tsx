@@ -3,7 +3,7 @@ import { matchesSearch } from "@/lib/search";
 import { useState } from "react";
 import { useInventory, useLocations, useBins, useStoreRooms, usePartStock } from "@/hooks/use-data";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,6 +20,7 @@ import {
 import { 
   CheckCircle2, 
   ClipboardList, 
+  CalendarClock, 
   Search,
   ArrowRight,
   Save,
@@ -46,6 +47,11 @@ export default function StockTake() {
   const [countedItems, setCountedItems] = useState<Record<string, number>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Cycle check: count chosen bins (each is stamped with today's date when the count is saved).
+  const [mode, setMode] = useState<"rooms" | "bins">("rooms");
+  const [selectedBins, setSelectedBins] = useState<string[]>([]);
+  const [showAllBins, setShowAllBins] = useState(false);
+  const { data: cycle = [] } = useQuery<CycleBin[]>({ queryKey: ["/api/cycle-counts"] });
   
   const { data: inventoryData = [], isLoading: inventoryLoading } = useInventory();
   const { data: locationsData = [], isLoading: locationsLoading } = useLocations();
@@ -88,7 +94,7 @@ export default function StockTake() {
   };
 
   const filteredInventory = lines.filter((item: any) => 
-    selectedLocations.includes(areaOf(item)) &&
+    (mode === "bins" ? selectedBins.includes(item.binId) : selectedLocations.includes(areaOf(item))) &&
     matchesSearch(searchQuery, item.id, item.name, item.category, item.manufacturerPartNo, item.binId)
   );
 
@@ -102,6 +108,7 @@ export default function StockTake() {
       return;
     }
     
+    setMode("rooms");
     const initialCounts: Record<string, number> = {};
     const initialReasons: Record<string, string> = {};
     filteredInventory.forEach((item: any) => {
@@ -152,25 +159,28 @@ export default function StockTake() {
     const counts = filteredInventory
       .filter((item: any) => countedItems[item.key] !== undefined)
       .map((item: any) => ({ partId: item.id, storeRoomId: item.storeRoomId ?? undefined, counted: countedItems[item.key], reason: reasons[item.key] || undefined }));
-    if (counts.length === 0) {
+    const binIds = mode === "bins" ? selectedBins : [];
+    if (counts.length === 0 && binIds.length === 0) {
       toast({ title: "Nothing counted", description: "Enter at least one count first.", variant: "destructive" });
       return;
     }
     setIsSubmitting(true);
     try {
-      const res = await apiRequest("POST", "/api/stock/stock-take", { counts, reference: "Stock take" });
-      const result: { counted: number; adjusted: number; valueChange: number } = await res.json();
-      for (const key of ["/api/transactions", "/api/inventory", "/api/part-stock", "/api/dashboard/summary"]) {
+      const res = await apiRequest("POST", "/api/stock/stock-take", { counts, binIds, reference: mode === "bins" ? "Cycle check" : "Stock take" });
+      const result: { counted: number; adjusted: number; valueChange: number; binsCounted: number } = await res.json();
+      for (const key of ["/api/transactions", "/api/inventory", "/api/part-stock", "/api/dashboard/summary", "/api/cycle-counts", "/api/bins"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       const value = result.valueChange === 0 ? "" : ` (${result.valueChange > 0 ? "+" : "−"}£${Math.abs(result.valueChange).toFixed(2)})`;
       toast({
         title: "Stock take saved",
-        description: `${result.counted} part${result.counted === 1 ? "" : "s"} counted, ${result.adjusted} adjusted${value}.`,
+        description: `${result.counted} part${result.counted === 1 ? "" : "s"} counted, ${result.adjusted} adjusted${value}. ${result.binsCounted} bin${result.binsCounted === 1 ? "" : "s"} date-stamped as counted today.`,
       });
       setTimeout(() => {
         setStep(1);
         setSelectedLocations([]);
+        setSelectedBins([]);
+        setMode("rooms");
         setCountedItems({});
         setReasons({});
       }, 1500);
@@ -280,15 +290,15 @@ export default function StockTake() {
             </CardContent>
           </Card>
           
-          <div className="hidden md:flex flex-col justify-center items-center text-center p-8 bg-muted/20 rounded-xl border border-dashed">
-            <div className="size-16 bg-primary/10 text-primary rounded-full flex items-center justify-center mb-4">
-              <ClipboardList className="size-8" />
-            </div>
-            <h3 className="text-lg font-semibold mb-2">Cycle Checks</h3>
-            <p className="text-muted-foreground text-sm max-w-xs">
-              Perform targeted audits on specific bins or store rooms. You'll be asked to provide reasons for any stock variances, which will be logged with date stamps.
-            </p>
-          </div>
+          <CycleCountPanel cycle={cycle} selected={selectedBins} onSelect={setSelectedBins} showAll={showAllBins} onShowAll={setShowAllBins}
+            onStart={() => {
+              const initialCounts: Record<string, number> = {};
+              lines.filter((item: any) => selectedBins.includes(item.binId)).forEach((item: any) => { initialCounts[item.key] = item.stock; });
+              setMode("bins");
+              setCountedItems(initialCounts);
+              setReasons({});
+              setStep(2);
+            }} />
         </div>
       ) : (
         <Card className="shadow-sm">
@@ -297,7 +307,9 @@ export default function StockTake() {
               <div>
                 <CardTitle>Count Items</CardTitle>
                 <CardDescription className="flex items-center mt-1">
-                  Counting {filteredInventory.length} items across {selectedLocations.length} store room(s).
+                  {mode === "bins"
+                    ? `Cycle check: ${filteredInventory.length} items in ${selectedBins.length} bin(s). Every bin is date-stamped as counted when you save, including empty ones.`
+                    : `Counting ${filteredInventory.length} items across ${selectedLocations.length} store room(s).`}
                 </CardDescription>
               </div>
               <div className="relative w-full md:w-64">
@@ -423,5 +435,91 @@ export default function StockTake() {
         </Card>
       )}
     </Layout>
+  );
+}
+
+type CycleBin = {
+  binId: string; description: string | null; storeRoomId: string; storeRoomName: string; siteId: string;
+  lastCountedAt: string | null; everyMonths: number; ownCycle: boolean; dueDate: string | null;
+  status: "Never counted" | "Overdue" | "Due soon" | "Counted"; parts: number;
+};
+
+const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+
+/** Bins due their inventory cycle check, to tick and count. */
+function CycleCountPanel({ cycle, selected, onSelect, showAll, onShowAll, onStart }: {
+  cycle: CycleBin[]; selected: string[]; onSelect: (ids: string[]) => void; showAll: boolean; onShowAll: (v: boolean) => void; onStart: () => void;
+}) {
+  const due = cycle.filter((b) => b.status === "Never counted" || b.status === "Overdue");
+  const shown = showAll ? cycle : cycle.filter((b) => b.status !== "Counted");
+  const toggle = (id: string, on: boolean) => onSelect(on ? Array.from(new Set([...selected, id])) : selected.filter((x) => x !== id));
+  const tone: Record<CycleBin["status"], string> = {
+    "Never counted": "border-red-300 bg-red-50 text-red-700", Overdue: "border-red-300 bg-red-50 text-red-700",
+    "Due soon": "border-amber-300 bg-amber-50 text-amber-800", Counted: "border-green-200 bg-green-50 text-green-700",
+  };
+  return (
+    <Card className="shadow-sm" id="cycle">
+      <CardHeader>
+        <CardTitle className="flex items-center justify-between gap-3">
+          <span className="flex items-center"><CalendarClock className="mr-2 size-5 text-primary" />Cycle count</span>
+          {due.length > 0 && <Badge variant="destructive">{due.length} due</Badge>}
+        </CardTitle>
+        <CardDescription>
+          Each bin is counted at least every few months (its store room's cycle, or its own). Tick bins to count; saving date-stamps them.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={due.length === 0} onClick={() => onSelect(Array.from(new Set([...selected, ...due.map((b) => b.binId)])))} data-testid="button-tick-due-bins">
+            Tick all due ({due.length})
+          </Button>
+          {selected.length > 0 && <Button size="sm" variant="ghost" onClick={() => onSelect([])}>Clear</Button>}
+          <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+            <Checkbox checked={showAll} onCheckedChange={(v) => onShowAll(v === true)} /> Show all bins
+          </label>
+        </div>
+        <div className="max-h-[360px] overflow-y-auto rounded-md border">
+          {shown.length === 0 ? (
+            <p className="p-6 text-sm text-center text-muted-foreground">{cycle.length === 0 ? "No bins set up yet (Store rooms page)." : "Every bin is up to date."}</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
+                <tr>
+                  <th className="w-10 p-2"><span className="sr-only">Tick</span></th>
+                  <th className="p-2 text-left">Bin</th>
+                  <th className="p-2 text-left">Last counted</th>
+                  <th className="p-2 text-left">Due</th>
+                  <th className="p-2 text-left">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((b) => (
+                  <tr key={b.binId} className="border-t">
+                    <td className="p-2 text-center">
+                      <Checkbox checked={selected.includes(b.binId)} onCheckedChange={(v) => toggle(b.binId, v === true)} aria-label={`Count bin ${b.binId}`} data-testid={`checkbox-cycle-bin-${b.binId}`} />
+                    </td>
+                    <td className="p-2">
+                      <div className="font-mono font-semibold">{b.binId}</div>
+                      <div className="text-xs text-muted-foreground">{b.storeRoomName} · {b.parts} part{b.parts === 1 ? "" : "s"}</div>
+                    </td>
+                    <td className="p-2 whitespace-nowrap">{fmtDate(b.lastCountedAt)}</td>
+                    <td className="p-2 whitespace-nowrap">
+                      {b.dueDate ? fmtDate(b.dueDate) : "Now"}
+                      <div className="text-[11px] text-muted-foreground">every {b.everyMonths} month{b.everyMonths === 1 ? "" : "s"}{b.ownCycle ? " (bin)" : ""}</div>
+                    </td>
+                    <td className="p-2"><Badge variant="outline" className={cn("whitespace-nowrap", tone[b.status])}>{b.status}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div className="flex justify-end">
+          <Button onClick={onStart} disabled={selected.length === 0} className="gap-2" data-testid="button-start-cycle-count">
+            Count {selected.length || ""} bin{selected.length === 1 ? "" : "s"} <ArrowRight className="size-4" />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -3,6 +3,7 @@
  * its own stock of the parts held there (a stock code can be in several store rooms).
  */
 import { Fragment, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, Loader2, Pencil, Plus, Search, ShoppingCart, Trash2, Warehouse, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,8 +30,10 @@ import type { Bin, InventoryItem, Site, StoreRoom } from "@shared/schema";
 const KEYS = ["/api/store-rooms", "/api/bins", "/api/part-stock", "/api/inventory"];
 const ALL = "__all__";
 
-type RoomForm = { mode: "new" | "edit"; id: string; name: string; siteId: string };
-type BinForm = { storeRoomId: string; id: string; description: string };
+type RoomForm = { mode: "new" | "edit"; id: string; name: string; siteId: string; countEveryMonths: string };
+type BinForm = { mode?: "new" | "edit"; storeRoomId: string; id: string; description: string; countEveryMonths: string };
+type CycleBin = { binId: string; lastCountedAt: string | null; everyMonths: number; ownCycle: boolean; dueDate: string | null; status: "Never counted" | "Overdue" | "Due soon" | "Counted" };
+const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "never");
 
 export default function StoreRooms() {
   const { toast } = useToast();
@@ -64,7 +67,10 @@ export default function StoreRooms() {
   const createRoom = useCreateMutation("/api/store-rooms", KEYS);
   const updateRoom = useUpdateMutation("/api/store-rooms", KEYS);
   const deleteRoom = useDeleteMutation("/api/store-rooms", KEYS);
-  const createBin = useCreateMutation("/api/bins", KEYS);
+  const createBin = useCreateMutation("/api/bins", [...KEYS, "/api/cycle-counts"]);
+  const updateBin = useUpdateMutation("/api/bins", [...KEYS, "/api/cycle-counts"]);
+  const { data: cycle = [] } = useQuery<CycleBin[]>({ queryKey: ["/api/cycle-counts"] });
+  const cycleOf = useMemo(() => new Map(cycle.map((c) => [c.binId, c])), [cycle]);
   const deleteBin = useDeleteMutation("/api/bins", KEYS);
 
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? id;
@@ -94,7 +100,9 @@ export default function StoreRooms() {
 
   const saveRoom = async () => {
     if (!roomForm) return;
-    const body = { name: roomForm.name.trim(), siteId: roomForm.siteId };
+    const every = Math.floor(Number(roomForm.countEveryMonths));
+    if (!(every >= 1 && every <= 60)) return toast({ title: "Count every 1 to 60 months", variant: "destructive" });
+    const body = { name: roomForm.name.trim(), siteId: roomForm.siteId, countEveryMonths: every };
     if (!body.name || !body.siteId || (roomForm.mode === "new" && !roomForm.id.trim())) return toast({ title: "Fill in the ID, name and site", variant: "destructive" });
     try {
       if (roomForm.mode === "new") await createRoom.mutateAsync({ id: roomForm.id.trim(), ...body });
@@ -105,9 +113,16 @@ export default function StoreRooms() {
   };
   const saveBin = async () => {
     if (!binForm?.id.trim()) return toast({ title: "Enter a bin ID", variant: "destructive" });
+    const every = binForm.countEveryMonths.trim() ? Math.floor(Number(binForm.countEveryMonths)) : null;
+    if (every !== null && !(every >= 1 && every <= 60)) return toast({ title: "Count every 1 to 60 months, or leave blank", variant: "destructive" });
     try {
-      await createBin.mutateAsync({ id: binForm.id.trim(), storeRoomId: binForm.storeRoomId, description: binForm.description.trim() || null });
-      toast({ title: `Bin ${binForm.id.trim()} added` });
+      if (binForm.mode === "edit") {
+        await updateBin.mutateAsync({ id: binForm.id, data: { description: binForm.description.trim() || null, countEveryMonths: every } });
+        toast({ title: `Bin ${binForm.id} saved` });
+      } else {
+        await createBin.mutateAsync({ id: binForm.id.trim(), storeRoomId: binForm.storeRoomId, description: binForm.description.trim() || null, countEveryMonths: every });
+        toast({ title: `Bin ${binForm.id.trim()} added` });
+      }
       setBinForm(null);
     } catch (err) { fail("Couldn't add the bin")(err); }
   };
@@ -127,7 +142,7 @@ export default function StoreRooms() {
           <h1 className="text-3xl font-bold tracking-tight">Store rooms</h1>
           <p className="text-muted-foreground mt-1">Where spares are kept. Each store room has its own bins and its own stock, minimum and reorder quantity for every part held there.</p>
         </div>
-        <Button onClick={() => setRoomForm({ mode: "new", id: "", name: "", siteId: siteId !== ALL ? siteId : sites[0]?.id ?? "" })} data-testid="button-new-store-room">
+        <Button onClick={() => setRoomForm({ mode: "new", id: "", name: "", siteId: siteId !== ALL ? siteId : sites[0]?.id ?? "", countEveryMonths: "6" })} data-testid="button-new-store-room">
           <Plus /> New store room
         </Button>
       </div>
@@ -186,7 +201,13 @@ export default function StoreRooms() {
                       </span>
                     </button>
                     <div className="flex flex-wrap gap-2 text-xs">
-                      <Badge variant="outline">{roomBins.length} bin{roomBins.length === 1 ? "" : "s"}</Badge>
+                      <Badge variant="outline">{roomBins.length} bin{roomBins.length === 1 ? "" : "s"} · count every {room.countEveryMonths ?? 6} mo</Badge>
+                      {(() => {
+                        const dueBins = roomBins.filter((b) => ["Never counted", "Overdue"].includes(cycleOf.get(b.id)?.status ?? ""));
+                        return dueBins.length > 0 ? (
+                          <Link href="/stock-take?mode=cycle"><a><Badge variant="outline" className="border-red-300 bg-red-50 text-red-700">{dueBins.length} bin{dueBins.length === 1 ? "" : "s"} due a count</Badge></a></Link>
+                        ) : null;
+                      })()}
                       <Badge variant="outline">{held.length} part{held.length === 1 ? "" : "s"}</Badge>
                       {low.length > 0 && <Badge variant="destructive" className="gap-1"><AlertTriangle className="size-3" />{low.length} below min</Badge>}
                       {out.length > 0 && <Badge variant="outline" className="border-red-300 text-red-700">{out.length} out</Badge>}
@@ -199,8 +220,8 @@ export default function StoreRooms() {
                           <ListChecks /> Tick low stock
                         </Button>
                       )}
-                      <Button size="sm" variant="outline" onClick={() => setBinForm({ storeRoomId: room.id, id: "", description: "" })}><Plus /> Bin</Button>
-                      <Button size="icon" variant="ghost" aria-label={`Edit ${room.name}`} onClick={() => setRoomForm({ mode: "edit", id: room.id, name: room.name, siteId: room.siteId })}><Pencil /></Button>
+                      <Button size="sm" variant="outline" onClick={() => setBinForm({ mode: "new", storeRoomId: room.id, id: "", description: "", countEveryMonths: "" })}><Plus /> Bin</Button>
+                      <Button size="icon" variant="ghost" aria-label={`Edit ${room.name}`} onClick={() => setRoomForm({ mode: "edit", id: room.id, name: room.name, siteId: room.siteId, countEveryMonths: String(room.countEveryMonths ?? 6) })}><Pencil /></Button>
                       {canDelete && <Button size="icon" variant="ghost" aria-label={`Delete ${room.name}`} onClick={() => removeRoom(room)}><Trash2 /></Button>}
                     </div>
                   </div>
@@ -211,11 +232,19 @@ export default function StoreRooms() {
                           <span className="text-xs font-semibold text-muted-foreground mr-1 self-center">Bins</span>
                           {roomBins.map((b) => {
                             const inBin = held.filter((r) => r.binId === b.id).length;
+                            const c = cycleOf.get(b.id);
+                            const late = c && (c.status === "Overdue" || c.status === "Never counted");
                             return (
-                              <span key={b.id} className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs">
+                              <span key={b.id} className={cn("inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs", late && "border-red-300", c?.status === "Due soon" && "border-amber-300")}
+                                title={c ? `Last counted ${fmtDate(c.lastCountedAt)} · every ${c.everyMonths} months${c.dueDate ? ` · due ${fmtDate(c.dueDate)}` : ""}` : undefined}>
                                 <span className="font-mono font-semibold">{b.id}</span>
                                 {b.description && <span className="text-muted-foreground">{b.description}</span>}
                                 <span className="text-muted-foreground">· {inBin}</span>
+                                {c && <span className={cn("text-muted-foreground", late && "text-red-700 font-semibold", c.status === "Due soon" && "text-amber-800")}>· counted {fmtDate(c.lastCountedAt)}</span>}
+                                <button type="button" className="text-muted-foreground hover:text-foreground" aria-label={`Edit bin ${b.id}`}
+                                  onClick={() => setBinForm({ mode: "edit", storeRoomId: b.storeRoomId, id: b.id, description: b.description ?? "", countEveryMonths: c?.ownCycle ? String(c.everyMonths) : "" })}>
+                                  <Pencil className="size-3" />
+                                </button>
                                 {canDelete && (
                                   <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Delete bin ${b.id}`} onClick={() => removeBin(b)}>
                                     <Trash2 className="size-3" />
@@ -332,6 +361,11 @@ export default function StoreRooms() {
                 </Select>
                 {sites.length === 0 && <p className="text-xs text-muted-foreground">Add a site first, on <Link href="/locations" className="underline">Locations</Link>.</p>}
               </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="room-cycle">Cycle count every (months)</Label>
+                <Input id="room-cycle" type="number" min={1} max={60} className="w-32" value={roomForm.countEveryMonths} onChange={(e) => setRoomForm({ ...roomForm, countEveryMonths: e.target.value })} />
+                <p className="text-xs text-muted-foreground">Each bin here should be counted at least this often. A bin can have its own cycle.</p>
+              </div>
             </div>
           )}
           <DialogFooter>
@@ -344,24 +378,31 @@ export default function StoreRooms() {
       <Dialog open={!!binForm} onOpenChange={(o) => { if (!o) setBinForm(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add a bin to {rooms.find((r) => r.id === binForm?.storeRoomId)?.name}</DialogTitle>
+            <DialogTitle>{binForm?.mode === "edit" ? `Edit bin ${binForm.id}` : `Add a bin to ${rooms.find((r) => r.id === binForm?.storeRoomId)?.name}`}</DialogTitle>
             <DialogDescription>Bins belong to one store room.</DialogDescription>
           </DialogHeader>
           {binForm && (
             <div className="grid gap-4 py-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="bin-id">Bin ID</Label>
-                <Input id="bin-id" value={binForm.id} placeholder="e.g. A-01-03" onChange={(e) => setBinForm({ ...binForm, id: e.target.value })} />
+                <Input id="bin-id" value={binForm.id} disabled={binForm.mode === "edit"} placeholder="e.g. A-01-03" onChange={(e) => setBinForm({ ...binForm, id: e.target.value })} />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="bin-desc">Description (optional)</Label>
                 <Input id="bin-desc" value={binForm.description} placeholder="e.g. Aisle A, shelf 3" onChange={(e) => setBinForm({ ...binForm, description: e.target.value })} />
               </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="bin-cycle">Own cycle count (months, optional)</Label>
+                <Input id="bin-cycle" type="number" min={1} max={60} className="w-32" value={binForm.countEveryMonths}
+                  placeholder={String(rooms.find((r) => r.id === binForm.storeRoomId)?.countEveryMonths ?? 6)}
+                  onChange={(e) => setBinForm({ ...binForm, countEveryMonths: e.target.value })} />
+                <p className="text-xs text-muted-foreground">Leave blank to use the store room's cycle. Fast-moving or high-value bins can be counted more often.</p>
+              </div>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setBinForm(null)}>Cancel</Button>
-            <Button onClick={saveBin} disabled={createBin.isPending}>Add bin</Button>
+            <Button onClick={saveBin} disabled={createBin.isPending || updateBin.isPending}>{binForm?.mode === "edit" ? "Save" : "Add bin"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

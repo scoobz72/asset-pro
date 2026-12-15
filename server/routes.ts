@@ -25,6 +25,7 @@ import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { registerReportDesignerRoutes } from "./reports/designerRoutes";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
+import { cycleList } from "./stock/cycle";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
   reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom, addLines,
@@ -528,6 +529,11 @@ export async function registerRoutes(
     const item = await storage.createInventoryItem(companyOf(req), data, { name: req.user!.name });
     res.status(201).json(item);
   });
+  // ----- Inventory cycle check (server/stock/cycle.ts)
+  app.get("/api/cycle-counts", async (req, res) => {
+    res.json(await cycleList(companyOf(req)));
+  });
+
   // ----- Stock per store room (server/stock/rooms.ts)
   app.get("/api/part-stock", async (req, res) => {
     res.json(await listPartStock(companyOf(req)));
@@ -770,7 +776,7 @@ export async function registerRoutes(
     const data = parseBody(stockTakeSchema, req, res);
     if (!data) return;
     try {
-      res.json(await recordStockTake(companyOf(req), data.counts, { name: req.user!.name }, data.reference));
+      res.json(await recordStockTake(companyOf(req), data.counts, { name: req.user!.name }, data.reference, data.binIds ?? []));
     } catch (err) {
       if (err instanceof StockError) return res.status(err.status).json({ message: err.message });
       throw err;
