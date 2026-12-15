@@ -155,7 +155,7 @@ export default function Companies() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Inbox className="size-5" /> Waiting list</CardTitle>
-          <CardDescription>Sign-ups from the home page. Each one is also emailed to info@mycmms.co.uk.</CardDescription>
+          <CardDescription>Sign-ups from the home and pricing pages, with their contact details and requirements. Each one is also emailed to you.</CardDescription>
         </CardHeader>
         <CardContent>
           {openRequests.length === 0 ? (

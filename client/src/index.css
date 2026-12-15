@@ -71,7 +71,7 @@
   --popover: 0 0% 100%;
   --popover-foreground: 215 25% 15%;
 
-  --primary: 215 100% 45%; /* Industrial Blue */
+  --primary: 229 52% 25%; /* CMMSHub navy #1E2B5F */
   --primary-foreground: 0 0% 100%;
 
   --secondary: 210 20% 94%;
@@ -88,7 +88,7 @@
 
   --border: 215 20% 88%;
   --input: 215 20% 88%;
-  --ring: 215 100% 45%;
+  --ring: 229 52% 25%;
 
   --radius: 0.375rem;
 
@@ -101,12 +101,12 @@
   /* Dark Sidebar for contrast */
   --sidebar: 215 25% 15%; /* Slate 900 */
   --sidebar-foreground: 210 20% 94%;
-  --sidebar-primary: 215 100% 45%;
+  --sidebar-primary: 229 52% 25%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 215 25% 20%;
   --sidebar-accent-foreground: 0 0% 100%;
   --sidebar-border: 215 25% 20%;
-  --sidebar-ring: 215 100% 45%;
+  --sidebar-ring: 229 52% 25%;
 }
 
 .dark {
@@ -119,8 +119,8 @@
   --popover: 215 25% 13%;
   --popover-foreground: 210 20% 98%;
 
-  --primary: 215 100% 50%;
-  --primary-foreground: 0 0% 100%;
+  --primary: 30 89% 55%;
+  --primary-foreground: 229 52% 25%;
 
   --secondary: 215 25% 20%;
   --secondary-foreground: 210 20% 98%;
@@ -136,16 +136,16 @@
 
   --border: 215 25% 20%;
   --input: 215 25% 20%;
-  --ring: 215 100% 50%;
+  --ring: 30 89% 55%;
   
   --sidebar: 215 25% 13%;
   --sidebar-foreground: 210 20% 98%;
-  --sidebar-primary: 215 100% 50%;
-  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary: 30 89% 55%;
+  --sidebar-primary-foreground: 229 52% 25%;
   --sidebar-accent: 215 25% 20%;
   --sidebar-accent-foreground: 210 20% 98%;
   --sidebar-border: 215 25% 20%;
-  --sidebar-ring: 215 100% 50%;
+  --sidebar-ring: 30 89% 55%;
 }
 
 @layer base {

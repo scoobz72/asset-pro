@@ -9,6 +9,7 @@ import { useLiveNotifications } from "@/lib/liveNotifications";
 import NotFound from "@/pages/not-found";
 import Auth from "@/pages/auth";
 import Landing from "@/pages/landing";
+const Pricing = lazy(() => import("@/pages/pricing"));
 import { PLATFORM_ADMIN_ROLE } from "@/hooks/use-auth";
 import { MobileBanner } from "@/components/MobileBanner";
 // Signed-in pages load on demand, so the public home page stays small and fast.
@@ -104,6 +105,9 @@ function AppContent() {
           <Switch>
             <Route path="/login">
               <Auth onLogin={handleLogin} />
+            </Route>
+            <Route path="/pricing">
+              <Pricing />
             </Route>
             <Route path="/">
               <Landing />

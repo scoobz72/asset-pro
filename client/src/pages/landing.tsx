@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
+import { LOWEST_PRICE, planInterestMessage } from "@/lib/plans";
 
 export const LAUNCH_YEAR = 2027;
 const PAGE_TITLE = "CMMSHub – CMMS Software for Maintenance Teams | Join the 2027 Waiting List";
@@ -88,6 +89,12 @@ function WaitlistForm() {
   const [form, setForm] = useState({
     name: "", jobTitle: "", company: "", companySize: "", email: "", phone: "", message: "", website: "",
   });
+  // Arriving from a pricing button (/?plan=medium#waiting-list): start the message with that plan.
+  useEffect(() => {
+    const plan = new URLSearchParams(window.location.search).get("plan");
+    const start = planInterestMessage(plan);
+    if (start) setForm((f) => (f.message ? f : { ...f, message: start }));
+  }, []);
   const [earlyAccess, setEarlyAccess] = useState(false);
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -166,7 +173,7 @@ function WaitlistForm() {
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="wl-message">What would you most like a CMMS to do for you? (optional)</Label>
+        <Label htmlFor="wl-message">Your requirements: number of sites, users, and what you most need a CMMS to do (optional)</Label>
         <Textarea id="wl-message" rows={3} maxLength={2000} value={form.message} onChange={set("message")} />
       </div>
 
@@ -197,56 +204,93 @@ function WaitlistForm() {
   );
 }
 
+/** Header shared by the public pages (home and pricing). */
+export function PublicHeader() {
+  return (
+    <header className="px-6 lg:px-14 h-20 flex items-center justify-between border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
+      <Link href="/" className="flex items-center" aria-label="CMMSHub home">
+        <LogoFull className="text-2xl md:text-3xl" />
+      </Link>
+      <nav className="hidden md:flex gap-6 text-sm font-medium text-muted-foreground" aria-label="Main">
+        <a href="/#features" className="hover:text-foreground transition-colors">Features</a>
+        <Link href="/pricing" className="hover:text-foreground transition-colors" data-testid="link-nav-pricing">Pricing</Link>
+        <a href="/#faq" className="hover:text-foreground transition-colors">FAQ</a>
+        <a href="/#waiting-list" className="hover:text-foreground transition-colors">Waiting list</a>
+      </nav>
+      <div className="flex items-center gap-3">
+        <Link href="/pricing" className="md:hidden text-sm font-medium text-muted-foreground hover:text-foreground">Pricing</Link>
+        <Button asChild variant="outline" className="font-medium">
+          <Link href="/login">Sign in</Link>
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+/** Footer shared by the public pages (home and pricing). */
+export function PublicFooter() {
+  return (
+    <footer className="py-10 px-6 lg:px-14 border-t text-center text-muted-foreground text-sm">
+      <div className="flex flex-col items-center gap-3">
+        <LogoFull className="text-xl" />
+        <p className="tracking-[0.3em] text-xs font-semibold uppercase">Maintenance · Assets · PPM</p>
+        <nav className="flex flex-wrap justify-center gap-4" aria-label="Footer">
+          <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
+          <a href="/#waiting-list" className="hover:text-foreground">Join the waiting list</a>
+          <a href="https://jhapphub.com/privacy" className="hover:text-foreground">Privacy</a>
+          <Link href="/login" className="hover:text-foreground">Sign in</Link>
+        </nav>
+        <div className="mt-3 pt-5 border-t w-full max-w-xl flex flex-col items-center gap-2" data-testid="footer-company">
+          <a href="https://jhapphub.com" target="_blank" rel="noopener" aria-label="JHAPPHUB LTD website">
+            <img src="/jhapphub-logo.png" alt="JHAPPHUB" width={362} height={111} loading="lazy" decoding="async"
+              className="h-10 w-auto rounded-lg" />
+          </a>
+          <p>CMMSHub is a product of JHAPPHUB LTD · Company number 17508587</p>
+          <p>© {new Date().getFullYear()} JHAPPHUB LTD</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
 export default function Landing() {
   useEffect(() => {
     document.title = PAGE_TITLE;
+    // The page renders after load, so the browser can't jump to #waiting-list etc. by itself.
+    const id = window.location.hash.slice(1);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
   }, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <header className="px-6 lg:px-14 h-20 flex items-center justify-between border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
-        <a href="/" className="flex items-center" aria-label="CMMSHub home">
-          <LogoFull className="text-2xl md:text-3xl" />
-        </a>
-        <nav className="hidden md:flex gap-6 text-sm font-medium text-muted-foreground" aria-label="Main">
-          <a href="#features" className="hover:text-foreground transition-colors">Features</a>
-          <a href="#faq" className="hover:text-foreground transition-colors">FAQ</a>
-          <a href="#waiting-list" className="hover:text-foreground transition-colors">Waiting list</a>
-        </nav>
-        <div className="flex items-center gap-4">
-          <Button asChild variant="outline" className="font-medium">
-            <Link href="/login">Sign in</Link>
-          </Button>
-        </div>
-      </header>
+      <PublicHeader />
 
       <main className="flex-1">
-        <section className="py-20 lg:py-28 px-6 lg:px-14 relative overflow-hidden flex flex-col items-center text-center">
-          <div className="absolute inset-0 bg-grid-slate-900/[0.04] bg-[bottom_1px_center] dark:bg-grid-slate-400/[0.05] dark:bg-bottom" />
-          <div className="absolute left-0 right-0 top-1/4 -z-10 m-auto h-[400px] w-[600px] rounded-full bg-primary/20 opacity-30 blur-[120px]" />
-
-          <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold mb-6 bg-primary/10 text-primary border border-primary/20">
+        <section className="py-20 lg:py-28 px-6 lg:px-14 flex flex-col items-center text-center bg-[#1E2B5F] text-white">
+          <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold mb-6 bg-white/10 text-[#F28C28] border border-[#F28C28]/40">
             <Rocket className="size-3.5" /> Full release {LAUNCH_YEAR} · Join the waiting list
           </span>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight max-w-4xl leading-tight mb-6">
-            CMMS software for{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-blue-600">maintenance teams</span>
+            CMMS software for <span className="text-[#F28C28]">maintenance teams</span>
           </h1>
-          <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mb-10 leading-relaxed">
+          <p className="text-lg sm:text-xl text-white/85 max-w-2xl mb-10 leading-relaxed">
             CMMSHub brings planned maintenance, breakdowns, your asset register, spare parts and
             purchasing into one system, with a mobile app for engineers. Built by a CMMS manager for
             the shop floor.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full justify-center max-w-md">
-            <Button asChild size="lg" className="w-full h-14 text-base gap-2">
+            <Button asChild size="lg" className="w-full h-14 text-base gap-2 bg-[#F28C28] text-[#1E2B5F] hover:bg-[#F28C28]/90 font-semibold">
               <a href="#waiting-list" data-testid="link-join-waitlist">
                 Join the waiting list <ArrowRight className="size-4" />
               </a>
             </Button>
-            <Button asChild size="lg" variant="outline" className="w-full h-14 text-base bg-background">
+            <Button asChild size="lg" variant="outline" className="w-full h-14 text-base bg-transparent text-white border-white/60 hover:bg-white/10 hover:text-white">
               <a href="#features" data-testid="link-see-features">See the features</a>
             </Button>
           </div>
+          <Link href="/pricing" className="mt-6 text-sm font-medium text-[#F28C28] hover:underline inline-flex items-center gap-1" data-testid="link-hero-pricing">
+            Simple per-site pricing, from {LOWEST_PRICE} a year <ArrowRight className="size-3.5" />
+          </Link>
         </section>
 
         <section id="features" className="py-16 px-6 lg:px-14 bg-muted/30 border-y scroll-mt-20">
@@ -327,25 +371,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="py-10 px-6 lg:px-14 border-t text-center text-muted-foreground text-sm">
-        <div className="flex flex-col items-center gap-3">
-          <LogoFull className="text-xl" />
-          <p className="tracking-[0.3em] text-xs font-semibold uppercase">Maintenance · Assets · PPM</p>
-          <nav className="flex gap-4" aria-label="Footer">
-            <a href="https://jhapphub.com/privacy" className="hover:text-foreground">Privacy</a>
-            <a href="mailto:info@mycmms.co.uk" className="hover:text-foreground">info@mycmms.co.uk</a>
-            <Link href="/login" className="hover:text-foreground">Sign in</Link>
-          </nav>
-          <div className="mt-3 pt-5 border-t w-full max-w-xl flex flex-col items-center gap-2" data-testid="footer-company">
-            <a href="https://jhapphub.com" target="_blank" rel="noopener" aria-label="JHAPPHUB LTD website">
-              <img src="/jhapphub-logo.png" alt="JHAPPHUB" width={362} height={111} loading="lazy" decoding="async"
-                className="h-10 w-auto rounded-lg" />
-            </a>
-            <p>CMMSHub is a product of JHAPPHUB LTD · Company number 17508587</p>
-            <p>© {new Date().getFullYear()} JHAPPHUB LTD</p>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

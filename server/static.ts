@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 
 /** Pages that search engines may index (keep in step with client/public/sitemap.xml). */
-const PUBLIC_PAGES = new Set(["/"]);
+const PUBLIC_PAGES = new Set(["/", "/pricing"]);
 
 export function serveStatic(app: Express) {
   const distPath = path.resolve(__dirname, "public");
