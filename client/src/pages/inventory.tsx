@@ -1,6 +1,8 @@
 import Layout from "@/components/Layout";
 import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
-import { useInventory, useSuppliers, useAssets, useTransactions, useBins, useStoreRooms, useJobs, useCreateMutation, useUpdateMutation, useDeleteMutation } from "@/hooks/use-data";
+import { useInventory, useSuppliers, useAssets, useTransactions, useBins, useStoreRooms, useJobs, useCreateMutation, useUpdateMutation, useDeleteMutation, usePartStock, roomsByPart, isPartLow } from "@/hooks/use-data";
+import { StoreRoomPicker } from "@/components/StoreRoomPicker";
+import { PartRoomsDialog, refreshStock } from "@/components/PartRoomsDialog";
 import { PART_UNITS, STOCK_IN_TYPES, STOCK_OUT_TYPES } from "@shared/constants";
 import { 
   Table, 
@@ -36,7 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
   HoverCard,
@@ -128,7 +130,11 @@ export default function Inventory() {
     reference: "",
     unitCost: "",
     jobId: "",
+    storeRoomId: null as string | null,
   });
+  const { data: partStockRows = [] } = usePartStock();
+  const partRooms = roomsByPart(partStockRows);
+  const [roomsPart, setRoomsPart] = useState<InventoryItem | null>(null);
   const { data: jobsData = [] } = useJobs();
 
   const createMutation = useCreateMutation("/api/inventory", ["/api/inventory"]);
@@ -146,13 +152,12 @@ export default function Inventory() {
         quantity: Math.abs(adjustment.quantity),
         unitCost: isIn && cost !== "" ? Number(cost) : undefined,
         jobId: adjustment.jobId || undefined,
+        storeRoomId: adjustment.storeRoomId || undefined,
         reference: adjustment.reference.trim() || undefined,
       });
     },
     onSuccess: () => {
-      for (const key of ["/api/inventory", "/api/transactions", "/api/dashboard/summary"]) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      refreshStock();
       setAdjustStockDialogOpen(false);
       setSelectedItem(null);
       toast({ title: "Stock updated" });
@@ -175,7 +180,7 @@ export default function Inventory() {
   };
 
   const filteredInventory = inventoryItems
-    .filter(i => !filterLowStock || i.stock < i.minStock)
+    .filter(i => !filterLowStock || isPartLow(i, partRooms.get(i.id)))
     .filter(i => {
       const bin = binsList.find(b => b.id === i.binId);
       const supplierNames = suppliersList.filter(s => s.id === i.primarySupplierId || s.id === i.secondarySupplierId).map(s => s.name);
@@ -183,7 +188,7 @@ export default function Inventory() {
     });
 
   const totalItems = inventoryItems.reduce((acc, item) => acc + item.stock, 0);
-  const lowStockCount = inventoryItems.filter(i => i.stock < i.minStock).length;
+  const lowStockCount = inventoryItems.filter(i => isPartLow(i, partRooms.get(i.id))).length;
 
   const handleAddItem = () => {
     if (!newItem.id || !newItem.name || !newItem.category) {
@@ -247,7 +252,8 @@ export default function Inventory() {
 
   const openAdjustStockDialog = (item: InventoryItem) => {
     setSelectedItem(item);
-    setStockAdjustment({ quantity: 0, type: "Stock In", reference: "", unitCost: "", jobId: "" });
+    const held = partRooms.get(item.id) ?? [];
+    setStockAdjustment({ quantity: 0, type: "Stock In", reference: "", unitCost: "", jobId: "", storeRoomId: held.length === 1 ? held[0].storeRoomId : null });
     setAdjustStockDialogOpen(true);
   };
 
@@ -437,7 +443,8 @@ export default function Inventory() {
           <TableBody>
             {filteredInventory.map((item) => {
               const stockPercentage = Math.min((item.stock / (item.minStock * 3)) * 100, 100);
-              const isLow = item.stock < item.minStock;
+              const held = partRooms.get(item.id) ?? [];
+              const isLow = isPartLow(item, held);
               const isCriticalLeadTime = (item.leadTime || 0) > 3;
               const itemTransactions = transactionsList.filter(t => t.partId === item.id);
               const usedOnAssets = assetsList.filter(a => {
@@ -462,13 +469,28 @@ export default function Inventory() {
                   </TableCell>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell>{item.category}</TableCell>
-                  <TableCell>{binLabel(item.binId)}</TableCell>
+                  <TableCell>
+                    {held.length > 1 ? (
+                      <button type="button" className="text-left text-xs font-medium text-primary hover:underline" onClick={() => setRoomsPart(item)}>
+                        {held.length} store rooms
+                      </button>
+                    ) : binLabel(held[0]?.binId ?? item.binId)}
+                  </TableCell>
                   <TableCell className="w-[180px]">
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
                         <span className="font-medium">{item.stock} {item.unit}</span>
                         <span className="text-muted-foreground">Min: {item.minStock}</span>
                       </div>
+                      {held.length > 1 && (
+                        <div className="text-[11px] text-muted-foreground leading-tight">
+                          {held.map((r) => (
+                            <span key={r.storeRoomId} className={r.minStock > 0 && r.stock < r.minStock ? "text-red-600 font-medium" : undefined}>
+                              {r.storeRoomName} {r.stock}
+                            </span>
+                          )).reduce<ReactNode[]>((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
+                        </div>
+                      )}
                       <Progress value={stockPercentage} className={cn(
                         "h-1.5",
                         isLow ? "[&>div]:bg-red-500" : "[&>div]:bg-green-500"
@@ -611,6 +633,7 @@ export default function Inventory() {
                         <DropdownMenuItem data-testid={`button-edit-${item.id}`} onClick={() => openEditDialog(item)}>Edit Item</DropdownMenuItem>
                         <DropdownMenuItem>Upload Image</DropdownMenuItem>
                         <DropdownMenuItem data-testid={`button-adjust-stock-${item.id}`} onClick={() => openAdjustStockDialog(item)}>Adjust Stock</DropdownMenuItem>
+                        <DropdownMenuItem data-testid={`button-store-rooms-${item.id}`} onClick={() => setRoomsPart(item)}>Store rooms…</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem>Order More</DropdownMenuItem>
                         <DropdownMenuSeparator />
@@ -728,6 +751,16 @@ export default function Inventory() {
                     </SelectContent>
                   </Select>
                 </div>
+                {selectedItem && (
+                  <StoreRoomPicker
+                    rooms={partRooms.get(selectedItem.id) ?? []}
+                    value={stockAdjustment.storeRoomId}
+                    onChange={(v) => setStockAdjustment({ ...stockAdjustment, storeRoomId: v })}
+                    allowNew={(STOCK_IN_TYPES as readonly string[]).includes(stockAdjustment.type)}
+                    unit={selectedItem.unit}
+                    testId="select-adjust-store-room"
+                  />
+                )}
                 <div className={cn("grid gap-4", isIn ? "grid-cols-2" : "grid-cols-1")}>
                   <div className="space-y-2">
                     <Label>Quantity</Label>
@@ -784,6 +817,7 @@ export default function Inventory() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <PartRoomsDialog part={roomsPart ? inventoryItems.find((i) => i.id === roomsPart.id) ?? roomsPart : null} open={!!roomsPart} onOpenChange={(o) => { if (!o) setRoomsPart(null); }} />
     </Layout>
   );
 }

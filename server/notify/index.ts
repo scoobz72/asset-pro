@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  appSettings, companies, inventory, jobs, maintenanceRequests, notificationRuns, notifications, pushSubscriptions, users,
+  appSettings, companies, inventory, jobs, maintenanceRequests, partStock, storeRooms, notificationRuns, notifications, pushSubscriptions, users,
 } from "@shared/schema";
 import { DAY_RECAP_HOUR, NOTIFY_DEVICE_LABELS, NOTIFY_KINDS, STOCK_DIGEST_HOUR, type NotifyDevices, type NotifyKind } from "@shared/constants";
 import { generateVapidKeys, sendPush, type VapidKeys } from "./webpush";
@@ -247,24 +247,35 @@ const STOCK_REALERT_MS = 12 * 3_600_000;
  * Waits a moment and re-reads the part, so a movement that was rolled back sends nothing,
  * and alerts once per part per level (low, then out) every 12 hours at most.
  */
-export function queueStockCheck(companyId: number, partId: string) {
+export function queueStockCheck(companyId: number, partId: string, storeRoomId: string | null = null) {
   setTimeout(() => {
     void (async () => {
-      const [p] = await db.select({ id: inventory.id, name: inventory.name, stock: inventory.stock, minStock: inventory.minStock, unit: inventory.unit, reorderQty: inventory.reorderQty })
+      const [part] = await db.select({ id: inventory.id, name: inventory.name, stock: inventory.stock, minStock: inventory.minStock, unit: inventory.unit, reorderQty: inventory.reorderQty })
         .from(inventory).where(and(eq(inventory.companyId, companyId), eq(inventory.id, partId)));
-      if (!p) return;
+      if (!part) return;
+      // In a store room, that room's stock and minimum count, and the alert names the room.
+      let p = part;
+      let where = "";
+      if (storeRoomId) {
+        const [room] = await db.select({ stock: partStock.stock, minStock: partStock.minStock, reorderQty: partStock.reorderQty, name: storeRooms.name })
+          .from(partStock).innerJoin(storeRooms, and(eq(storeRooms.companyId, partStock.companyId), eq(storeRooms.id, partStock.storeRoomId)))
+          .where(and(eq(partStock.companyId, companyId), eq(partStock.partId, partId), eq(partStock.storeRoomId, storeRoomId)));
+        if (!room) return;
+        p = { ...part, stock: room.stock, minStock: room.minStock, reorderQty: room.reorderQty };
+        where = room.name;
+      }
       const level = p.stock <= 0 ? "out" : p.minStock > 0 && p.stock <= p.minStock ? "low" : null;
-      const key = `${companyId}:${partId}`;
+      const key = `${companyId}:${partId}:${storeRoomId ?? ""}`;
       if (!level) { stockAlerted.delete(key); return; }
       const last = stockAlerted.get(key);
       if (last && last.level === level && Date.now() - last.at < STOCK_REALERT_MS) return;
       stockAlerted.set(key, { level, at: Date.now() });
       await notify(companyId, { roles: LEAD_ROLES }, {
         kind: "stock_low", urgent: level === "out",
-        title: level === "out" ? `Out of stock: ${p.name}` : `Low stock: ${p.name}`,
+        title: `${level === "out" ? "Out of stock" : "Low stock"}: ${p.name}${where ? ` (${where})` : ""}`,
         body: [p.id, `${p.stock} ${p.unit ?? ""} left`.replace(/\s+left/, " left"), p.minStock > 0 ? `minimum ${p.minStock}` : null, p.reorderQty ? `reorder ${p.reorderQty}` : null].filter(Boolean).join(" · "),
         link: `/inventory?stock=low&q=${encodeURIComponent(p.id)}`,
-        tag: `stock_low:${p.id}`,
+        tag: `stock_low:${p.id}:${storeRoomId ?? ""}`,
       });
     })().catch((err) => console.error("[notify] stock check:", (err as Error).message));
   }, 2000).unref?.();

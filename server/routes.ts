@@ -16,7 +16,7 @@ import {
   stockSummary, startNotificationScheduler,
 } from "./notify";
 import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
-import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema, pmScheduleInputSchema, TRIAGE_ROLES } from "@shared/schema";
+import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema, pmScheduleInputSchema, TRIAGE_ROLES, partStockInputSchema } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { listPmSchedules, createPmSchedule, updatePmSchedule, deletePmSchedule, raiseDue, onPmJobCompleted, startPpmScheduler, pmForecast } from "./jobs/ppm";
 import { registerBrandingRoutes } from "./branding";
@@ -24,6 +24,7 @@ import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { registerReportDesignerRoutes } from "./reports/designerRoutes";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
+import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
   reorderSuggestions, createFromReorder, onOrderByPart,
@@ -241,7 +242,16 @@ export async function registerRoutes(
     res.json(room);
   });
   app.delete("/api/store-rooms/:id", requirePrivileged, async (req, res) => {
-    await storage.deleteStoreRoom(companyOf(req), String(req.params.id));
+    const companyId = companyOf(req);
+    const id = String(req.params.id);
+    const held = (await listPartStock(companyId)).filter((r) => r.storeRoomId === id);
+    const stocked = held.filter((r) => r.stock !== 0);
+    if (stocked.length) {
+      return res.status(409).json({ message: `${stocked.length} part${stocked.length === 1 ? " still has" : "s still have"} stock in this store room (e.g. ${stocked.slice(0, 3).map((r) => r.partId).join(", ")}). Move or adjust it to 0 first.` });
+    }
+    // Parts listed here with no stock just stop being kept in this room.
+    for (const r of held) await removePartRoom(companyId, r.partId, id);
+    await storage.deleteStoreRoom(companyId, id);
     res.status(204).end();
   });
 
@@ -517,6 +527,29 @@ export async function registerRoutes(
     if (!data) return;
     const item = await storage.createInventoryItem(companyOf(req), data, { name: req.user!.name });
     res.status(201).json(item);
+  });
+  // ----- Stock per store room (server/stock/rooms.ts)
+  app.get("/api/part-stock", async (req, res) => {
+    res.json(await listPartStock(companyOf(req)));
+  });
+  app.put("/api/inventory/:id/rooms/:roomId", async (req, res) => {
+    const data = parseBody(partStockInputSchema, req, res);
+    if (!data) return;
+    try {
+      res.json(await setPartRoom(companyOf(req), String(req.params.id), String(req.params.roomId), data));
+    } catch (err) {
+      if (err instanceof RoomError) return res.status(err.status).json({ message: err.message });
+      throw err;
+    }
+  });
+  app.delete("/api/inventory/:id/rooms/:roomId", async (req, res) => {
+    try {
+      await removePartRoom(companyOf(req), String(req.params.id), String(req.params.roomId));
+      res.status(204).end();
+    } catch (err) {
+      if (err instanceof RoomError) return res.status(err.status).json({ message: err.message });
+      throw err;
+    }
   });
   app.patch("/api/inventory/:id", async (req, res) => {
     const data = parseUpdate(updateInventorySchema, req, res);

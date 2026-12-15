@@ -54,3 +54,7 @@ SELECT id, company_id, name, description, spec, shared, created_by_id, created_b
 SELECT pm_schedule_id FROM jobs LIMIT 0;
 SELECT id, company_id, asset_id, template_id, frequency_value, frequency_unit, mode, next_due, lead_days, assignee_id, priority, notes, active, last_job_id, last_raised_at, last_completed_at, created_by, created_at FROM pm_schedules LIMIT 0;
 SELECT company_id, content_type, data, updated_at FROM company_logos LIMIT 0;
+SELECT company_id, part_id, store_room_id, bin_id, stock, min_stock, reorder_qty, last_stock_taken FROM part_stock LIMIT 0;
+SELECT store_room_id FROM stock_transactions LIMIT 0;
+SELECT store_room_id FROM stock_takes LIMIT 0;
+SELECT store_room_id FROM purchase_order_lines LIMIT 0;

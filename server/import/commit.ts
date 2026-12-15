@@ -9,6 +9,7 @@ import {
   users,
 } from "@shared/schema";
 import { setStockTo } from "../stock/ledger";
+import { adoptBin } from "../stock/rooms";
 import { parseWorkbook } from "./parse";
 import { buildPlan, RECORD_TABS, type Existing, type ImportPlan, type Importer, type RecordTab, type TabSummary } from "./plan";
 import type { ImportIssue } from "./parse";
@@ -156,6 +157,11 @@ async function applyPlan(tx: Tx, plan: ImportPlan, companyId: number, importer: 
 
   // Stock levels go through the ledger, so each change creates or uses FIFO lots and is
   // logged with its cost: opening stock for new parts, an adjustment for existing ones.
+  // A part's bin puts it in that bin's store room (moving its stock there if it was in none).
+  for (const op of plan.records.parts) {
+    const binId = (op.action === "insert" ? op.values.binId : op.changed.binId) as string | null | undefined;
+    if (binId) await adoptBin(tx, companyId, op.id, binId);
+  }
   for (const op of plan.records.parts) {
     const target = op.action === "insert" ? op.values.stock : op.changed.stock;
     if (typeof target !== "number") continue;

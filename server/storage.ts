@@ -1,6 +1,7 @@
 import { and, eq, sql, count, desc } from "drizzle-orm";
 import { db } from "./db";
 import { recordMovement, type Actor } from "./stock/ledger";
+import { adoptBin, applyPartLevelSettings } from "./stock/rooms";
 import { hashPassword } from "./password";
 import {
   companies, accessRequests,
@@ -283,6 +284,8 @@ export class DatabaseStorage implements IStorage {
     return db.transaction(async (tx) => {
       const { stock, lastUsed: _u, lastStockTaken: _t, lastReplenished: _r, ...rest } = item;
       const [created] = await tx.insert(inventory).values({ ...rest, stock: 0, companyId }).returning();
+      // A bin puts the new part in that bin's store room, so its opening stock lands there.
+      await adoptBin(tx, companyId, created.id, rest.binId);
       if (stock && stock > 0) {
         await recordMovement(tx, companyId, { partId: created.id, type: "Stock In", quantity: stock, reference: "Opening stock" }, actor);
         const [withStock] = await tx.select().from(inventory).where(and(eq(inventory.companyId, companyId), eq(inventory.id, created.id)));
@@ -292,8 +295,13 @@ export class DatabaseStorage implements IStorage {
     });
   }
   async updateInventoryItem(companyId: number, id: string, data: Partial<InsertInventoryItem>): Promise<InventoryItem | undefined> {
-    const [i] = await db.update(inventory).set(data).where(and(eq(inventory.companyId, companyId), eq(inventory.id, id))).returning();
-    return i;
+    return db.transaction(async (tx) => {
+      const [i] = await tx.update(inventory).set(data).where(and(eq(inventory.companyId, companyId), eq(inventory.id, id))).returning();
+      if (!i) return i;
+      if (data.binId) await adoptBin(tx, companyId, id, data.binId);
+      await applyPartLevelSettings(tx, companyId, id, data);
+      return i;
+    });
   }
   async deleteInventoryItem(companyId: number, id: string): Promise<void> {
     await db.delete(inventory).where(and(eq(inventory.companyId, companyId), eq(inventory.id, id)));

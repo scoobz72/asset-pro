@@ -15,13 +15,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useSuppliers, useInventory, useJobs, useBins } from "@/hooks/use-data";
+import { useSuppliers, useInventory, useJobs, useBins, usePartStock, roomsByPart } from "@/hooks/use-data";
+import { StoreRoomPicker } from "@/components/StoreRoomPicker";
 import { CURRENCIES, HOME_CURRENCY, currencySymbol, formatMoney } from "@shared/constants";
 
 export type PoLine = {
   id: number; lineNo: number; partId: string | null; description: string; quantity: number; unitPrice: string;
   quantityReceived: number; quantityCancelled: number; outstanding: number; deliveryStatus: string;
-  binId: string | null; quantityInvoiced: number; toInvoice: number;
+  binId: string | null; storeRoomId?: string | null; quantityInvoiced: number; toInvoice: number;
 };
 export type PoInvoice = {
   id: number; poId: string; invoiceNumber: string; invoiceDate: string; dueDate: string | null; deliveryNote: string | null;
@@ -129,16 +130,19 @@ export function useLatestRate(currency: string) {
 }
 
 export function invalidatePurchasing(id?: string) {
-  for (const key of ["/api/purchase-orders", "/api/supplier-invoices", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/inventory", "/api/transactions", "/api/dashboard/summary"]) {
+  for (const key of ["/api/purchase-orders", "/api/supplier-invoices", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/inventory", "/api/part-stock", "/api/transactions", "/api/dashboard/summary"]) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
   if (id) queryClient.invalidateQueries({ queryKey: ["/api/purchase-orders", id] });
 }
 
 /** Picks a bin (store room · bin code). Empty string means no bin. */
-export function BinSelect({ bins, value, onChange, className }: {
+export function BinSelect({ bins: allBins, value, onChange, className, storeRoomId }: {
   bins: { id: string; storeRoomId: string; description: string | null }[]; value: string; onChange: (v: string) => void; className?: string;
+  /** Only offer bins in this store room. */
+  storeRoomId?: string | null;
 }) {
+  const bins = storeRoomId ? allBins.filter((b) => b.storeRoomId === storeRoomId) : allBins;
   return (
     <Select value={value || NO_BIN} onValueChange={(v) => onChange(v === NO_BIN ? "" : v)}>
       <SelectTrigger className={cn("h-9", className)}><SelectValue /></SelectTrigger>
@@ -152,7 +156,7 @@ export function BinSelect({ bins, value, onChange, className }: {
 
 // ------------------------------------------------------------------ editor
 
-type EditLine = { key: number; partId: string; description: string; quantity: string; unitPrice: string; binId: string };
+type EditLine = { key: number; partId: string; description: string; quantity: string; unitPrice: string; binId: string; storeRoomId: string | null };
 const NO_BIN = "__nobin__";
 const NO_PART = "__nonstock__";
 let lineKey = 1;
@@ -169,6 +173,8 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
   const parts = partsData as any[];
   const { data: binsData = [] } = useBins();
   const binList = binsData as { id: string; storeRoomId: string; description: string | null }[];
+  const { data: stockRows = [] } = usePartStock();
+  const heldBy = useMemo(() => roomsByPart(stockRows), [stockRows]);
   const [supplierId, setSupplierId] = useState("");
   const [currency, setCurrency] = useState<string>(HOME_CURRENCY);
   const [jobId, setJobId] = useState("");
@@ -188,8 +194,8 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
     setExpectedDate(po?.expectedDate ?? "");
     setNotes(po?.notes ?? "");
     setLines(po?.lines?.length
-      ? po.lines.map((l) => ({ key: lineKey++, partId: l.partId ?? "", description: l.description, quantity: String(l.quantity), unitPrice: Number(l.unitPrice).toFixed(2), binId: l.binId ?? "" }))
-      : [{ key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "" }]);
+      ? po.lines.map((l) => ({ key: lineKey++, partId: l.partId ?? "", description: l.description, quantity: String(l.quantity), unitPrice: Number(l.unitPrice).toFixed(2), binId: l.binId ?? "", storeRoomId: l.storeRoomId ?? null }))
+      : [{ key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "", storeRoomId: null }]);
   }, [open, po, defaultJobId]);
 
   const chooseSupplier = (id: string) => {
@@ -199,11 +205,14 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
   };
   const setLine = (key: number, patch: Partial<EditLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const choosePart = (key: number, partId: string) => {
-    if (partId === NO_PART) return setLine(key, { partId: "", binId: "" });
+    if (partId === NO_PART) return setLine(key, { partId: "", binId: "", storeRoomId: null });
     const p = parts.find((x) => x.id === partId);
+    // A part in one store room orders into it; in several, the line must say which.
+    const held = heldBy.get(partId) ?? [];
+    const room = held.length === 1 ? held[0] : null;
     const homeCost = p?.unitCost ? Number(p.unitCost) : null;
     const price = homeCost === null ? "" : currency === HOME_CURRENCY ? homeCost.toFixed(2) : rate?.rate ? (homeCost / rate.rate).toFixed(2) : "";
-    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, partId, description: p?.name ?? l.description, unitPrice: l.unitPrice || price, binId: p?.binId ?? "" } : l)));
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, partId, description: p?.name ?? l.description, unitPrice: l.unitPrice || price, storeRoomId: room?.storeRoomId ?? null, binId: held.length ? (room?.binId ?? "") : (p?.binId ?? "") } : l)));
   };
 
   const total = useMemo(() => lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice.replace(/[,\s]/g, "")) || 0), 0), [lines]);
@@ -212,12 +221,15 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
   const save = async () => {
     setError(null);
     if (!supplierId) return setError("Choose a supplier.");
+    const unsure = lines.findIndex((l) => l.partId && (heldBy.get(l.partId)?.length ?? 0) > 1 && !l.storeRoomId);
+    if (unsure >= 0) return setError(`Line ${unsure + 1}: ${lines[unsure].description || lines[unsure].partId} is kept in several store rooms. Choose which store room this line replenishes.`);
     const body = {
       supplierId, currency, jobId: jobId || null, expectedDate: expectedDate || null, notes: notes.trim() || null,
       lines: lines.map((l) => ({
         partId: l.partId || null, description: l.description.trim() || null,
         quantity: parseInt(l.quantity, 10) || 0, unitPrice: l.unitPrice.replace(/[,\s]/g, "") || "0",
         binId: l.partId && l.binId ? l.binId : null,
+        storeRoomId: l.partId && l.storeRoomId ? l.storeRoomId : null,
       })),
     };
     setSaving(true);
@@ -289,7 +301,7 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
               <TableRow>
                 <TableHead className="w-[30%]">Part</TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead className="w-36">Bin</TableHead>
+                <TableHead className="w-52">Store room · bin</TableHead>
                 <TableHead className="w-20 text-right">Qty</TableHead>
                 <TableHead className="w-36 text-right">Unit price ({currency})</TableHead>
                 <TableHead className="w-32 text-right">Line total</TableHead>
@@ -315,7 +327,14 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
                     </TableCell>
                     <TableCell>
                       {l.partId ? (
-                        <BinSelect bins={binList} value={l.binId} onChange={(v) => setLine(l.key, { binId: v })} />
+                        <div className="flex flex-col gap-1.5">
+                          <StoreRoomPicker rooms={heldBy.get(l.partId) ?? []} value={l.storeRoomId} always allowNew compact label={null}
+                            onChange={(v) => {
+                              const row = (heldBy.get(l.partId) ?? []).find((r) => r.storeRoomId === v);
+                              setLine(l.key, { storeRoomId: v, binId: row?.binId ?? "" });
+                            }} testId={`select-line-room-${l.key}`} />
+                          <BinSelect bins={binList} storeRoomId={l.storeRoomId} className="h-8" value={l.binId} onChange={(v) => setLine(l.key, { binId: v })} />
+                        </div>
                       ) : <span className="text-xs text-muted-foreground">n/a</span>}
                     </TableCell>
                     <TableCell>
@@ -341,7 +360,7 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
           </Table>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "" }])}>
+          <Button variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { key: lineKey++, partId: "", description: "", quantity: "1", unitPrice: "", binId: "", storeRoomId: null }])}>
             <Plus className="mr-1 size-4" /> Add line
           </Button>
           <div className="text-right">

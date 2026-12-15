@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useBins, useInventory } from "@/hooks/use-data";
+import { useBins, useInventory, usePartStock, type PartStockRow } from "@/hooks/use-data";
 import { matchesSearch } from "@/lib/search";
 import { HOME_CURRENCY, formatMoney } from "@shared/constants";
 import { cn } from "@/lib/utils";
@@ -85,21 +85,27 @@ export function PartPage() {
   const [mode, setMode] = useState<null | "issue" | "return">(null);
   const [qty, setQty] = useState(1);
   const [jobId, setJobId] = useState("");
+  const [roomId, setRoomId] = useState<string | null>(null);
   const { busy, run } = useRun();
+  const { data: stockRows = [] } = usePartStock();
 
   if (isLoading) return <Screen header={<TopBar title="Part" back="/m/stock" />}><Spinner /></Screen>;
   if (!part) return <Screen header={<TopBar title="Part" back="/m/stock" />}><Empty icon="search" title={`No part ${id}`} /></Screen>;
   const myJobs = day?.jobs ?? [];
+  const held = stockRows.filter((r) => r.partId === part.id);
+  const room = held.length === 1 ? held[0] : held.find((r) => r.storeRoomId === roomId);
+  const available = room ? room.stock : part.stock;
+  const needRoom = mode === "issue" && held.length > 1 && !room;
   const move = async () => {
     const type = mode === "issue" ? "Job Issue" : "Return to Stores";
-    const ok = await run(() => post("/api/stock/movements", { partId: part.id, type, quantity: qty, jobId: jobId || null }),
+    const ok = await run(() => post("/api/stock/movements", { partId: part.id, type, quantity: qty, jobId: jobId || null, storeRoomId: room?.storeRoomId ?? null }),
       mode === "issue" ? `${qty} issued${jobId ? ` to ${jobId}` : ""}` : `${qty} returned to stores`);
     if (ok !== undefined) { setMode(null); setQty(1); refreshMobile(); }
   };
 
   return (
     <Screen header={<TopBar title={part.name} sub={part.id} back="/m/stock" />}
-      footer={<div className="grid grid-cols-2 gap-2.5"><Btn variant="outline" className="h-[52px]" onClick={() => { setMode("return"); setQty(1); setJobId(""); }}><Icon name="undo" /> Return</Btn><Btn className="h-[52px]" disabled={part.stock <= 0} onClick={() => { setMode("issue"); setQty(1); setJobId(myJobs.find((j) => j.status === "In Progress")?.id ?? ""); }}><Icon name="plus" /> Issue</Btn></div>}>
+      footer={<div className="grid grid-cols-2 gap-2.5"><Btn variant="outline" className="h-[52px]" onClick={() => { setMode("return"); setQty(1); setJobId(""); setRoomId(null); }}><Icon name="undo" /> Return</Btn><Btn className="h-[52px]" disabled={part.stock <= 0} onClick={() => { setMode("issue"); setQty(1); setRoomId(null); setJobId(myJobs.find((j) => j.status === "In Progress")?.id ?? ""); }}><Icon name="plus" /> Issue</Btn></div>}>
       <div className="p-4 flex flex-col gap-3">
         <div className="grid grid-cols-3 gap-2 text-center">
           {[["In stock", `${part.stock}`], ["Minimum", `${part.minStock}`], ["Unit cost", part.unitCost ? money(Number(part.unitCost)) : "—"]].map(([k, v]) => (
@@ -107,6 +113,19 @@ export function PartPage() {
           ))}
         </div>
         {part.stock <= part.minStock && <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">At or below minimum. It shows in purchasing's restock suggestions.</p>}
+        {held.length > 1 && (
+          <Card>
+            <p className="text-[13px] font-semibold text-[#4B5E73] mb-1.5">Store rooms</p>
+            <ul className="flex flex-col gap-1.5 text-sm">
+              {held.map((r) => (
+                <li key={r.storeRoomId} className="flex justify-between gap-3">
+                  <span>{r.storeRoomName}{r.binId ? <span className="text-[#4B5E73]"> · {r.binId}</span> : null}</span>
+                  <span className={cn("font-semibold", r.minStock > 0 && r.stock < r.minStock && "text-[#B45309]")}>{r.stock} {part.unit}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
         <Card>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             {[["Bin", part.binId], ["Category", part.category], ["Maker's part no.", part.manufacturerPartNo], ["Unit", part.unit]].filter(([, v]) => v).map(([k, v]) => (
@@ -123,17 +142,19 @@ export function PartPage() {
             <div className="flex items-center gap-1">
               <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One fewer" onClick={() => setQty(Math.max(1, qty - 1))}>−</Btn>
               <span className="w-14 text-center text-2xl font-bold" aria-live="polite">{qty}</span>
-              <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One more" onClick={() => setQty(mode === "issue" ? Math.min(part.stock, qty + 1) : qty + 1)}>+</Btn>
+              <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One more" onClick={() => setQty(mode === "issue" ? Math.min(available, qty + 1) : qty + 1)}>+</Btn>
             </div>
           </div>
+          <RoomChips rooms={held} value={roomId} onChange={setRoomId} unit={part.unit}
+            label={mode === "issue" ? "From store room" : "Back to store room"} optionalLabel={mode === "return" ? "Where it came from" : undefined} />
           <Field label={mode === "issue" ? "To job" : "From job (optional)"}>
             <select className={inputCls} value={jobId} onChange={(e) => setJobId(e.target.value)}>
               <option value="">{mode === "issue" ? "No job (general use)" : "Not from a job"}</option>
               {myJobs.map((j) => <option key={j.id} value={j.id}>{j.id} · {j.title}</option>)}
             </select>
           </Field>
-          {mode === "issue" && part.stock - qty < part.minStock && <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">Stock will be {part.stock - qty}, below the minimum of {part.minStock}.</p>}
-          <Btn className="h-12" disabled={busy || (mode === "issue" && qty > part.stock)} onClick={move}>{mode === "issue" ? `Issue ${qty}` : `Return ${qty}`}</Btn>
+          {mode === "issue" && !needRoom && (room ? room.minStock > 0 && room.stock - qty < room.minStock : part.stock - qty < part.minStock) && <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">Stock{room && held.length > 1 ? ` in ${room.storeRoomName}` : ""} will be {available - qty}, below the minimum of {room ? room.minStock : part.minStock}.</p>}
+          <Btn className="h-12" disabled={busy || needRoom || (mode === "issue" && qty > available)} onClick={move}>{mode === "issue" ? `Issue ${qty}` : `Return ${qty}`}</Btn>
         </div>
       </Sheet>
     </Screen>
@@ -148,7 +169,9 @@ export function BinPage() {
   const { data: parts = [], isLoading } = useInventory();
   const { data: bins = [] } = useBins();
   const bin = (bins as any[]).find((b) => b.id.toLowerCase() === id.toLowerCase());
-  const inBin = (parts as Part[]).filter((p) => (p.binId ?? "").toLowerCase() === id.toLowerCase());
+  const { data: stockRows = [] } = usePartStock();
+  const inRoomBin = new Set(stockRows.filter((r) => (r.binId ?? "").toLowerCase() === id.toLowerCase()).map((r) => r.partId));
+  const inBin = (parts as Part[]).filter((p) => inRoomBin.has(p.id) || (p.binId ?? "").toLowerCase() === id.toLowerCase());
   return (
     <Screen header={<TopBar title={`Bin ${bin?.id ?? id}`} sub={bin?.description ?? undefined} back="/m/stock" />}>
       <div className="p-4 flex flex-col gap-2.5">
@@ -170,18 +193,24 @@ export function IssueToJob() {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Part | null>(null);
   const [qty, setQty] = useState(1);
+  const [roomId, setRoomId] = useState<string | null>(null);
   const { busy, run } = useRun();
+  const { data: stockRows = [] } = usePartStock();
+  const held = picked ? stockRows.filter((r) => r.partId === picked.id) : [];
+  const room = held.length === 1 ? held[0] : held.find((r) => r.storeRoomId === roomId);
+  const available = picked ? (room ? room.stock : picked.stock) : 0;
+  const needRoom = held.length > 1 && !room;
   const list = useMemo(() => (q.trim() ? (parts as Part[]).filter((p) => matchesSearch(q, p.id, p.name, p.category, p.manufacturerPartNo, p.binId)).slice(0, 40) : []), [parts, q]);
-  const pick = (id: string) => { const p = (parts as Part[]).find((x) => x.id === id); if (p) { setPicked(p); setQty(1); } };
+  const pick = (id: string) => { const p = (parts as Part[]).find((x) => x.id === id); if (p) { setPicked(p); setQty(1); setRoomId(null); } };
   const issue = async () => {
     if (!picked) return;
-    const ok = await run(() => post("/api/stock/movements", { partId: picked.id, type: "Job Issue", quantity: qty, jobId }), `${qty} × ${picked.name} issued`);
+    const ok = await run(() => post("/api/stock/movements", { partId: picked.id, type: "Job Issue", quantity: qty, jobId, storeRoomId: room?.storeRoomId ?? null }), `${qty} × ${picked.name} issued`);
     if (ok !== undefined) { refreshMobile(); navigate(`/m/job/${enc(jobId)}`); }
   };
 
   return (
     <Screen tabs={false} header={<TopBar title="Issue part" sub={<>to <span className="font-mono">{jobId}</span>{job?.assetName ? ` · ${job.assetName}` : ""}</>} back={`/m/job/${enc(jobId)}`} />}
-      footer={picked ? <Btn className="w-full h-[52px] text-base" disabled={busy || qty > picked.stock} onClick={issue}>Issue {qty} to job · {money(qty * Number(picked.unitCost ?? 0))}</Btn> : undefined}>
+      footer={picked ? <Btn className="w-full h-[52px] text-base" disabled={busy || needRoom || qty > available} onClick={issue}>Issue {qty} to job · {money(qty * Number(picked.unitCost ?? 0))}</Btn> : undefined}>
       <div className="p-4 flex flex-col gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="Search parts" />
         {picked && (
@@ -195,18 +224,20 @@ export function IssueToJob() {
                 <div key={k as string} className="bg-[#F4F6F9] rounded-xl py-2"><p className="text-[11px] text-[#4B5E73]">{k}</p><p className="text-lg font-bold">{v}</p></div>
               ))}
             </div>
+            <RoomChips rooms={held} value={roomId} onChange={setRoomId} unit={picked.unit} />
             <div className="flex items-center justify-between">
               <span className="font-semibold">Quantity</span>
               <div className="flex items-center gap-1">
                 <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One fewer" onClick={() => setQty(Math.max(1, qty - 1))}>−</Btn>
                 <span className="w-14 text-center text-2xl font-bold" aria-live="polite">{qty}</span>
-                <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One more" onClick={() => setQty(Math.min(picked.stock, qty + 1))}>+</Btn>
+                <Btn variant="soft" className="size-12 p-0 text-2xl" aria-label="One more" onClick={() => setQty(Math.min(Math.max(available, 1), qty + 1))}>+</Btn>
               </div>
             </div>
-            {picked.stock <= 0 ? <p className="rounded-xl bg-red-50 text-red-800 text-sm p-3">None in stock. Ask purchasing, or raise a PO for this job on the full site.</p>
-              : picked.stock - qty < picked.minStock
-                ? <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">Stock will be <strong>{picked.stock - qty}</strong>, below the minimum of {picked.minStock}. It will show in restock suggestions.</p>
-                : <p className="text-sm text-[#4B5E73]">Stock after issue: <strong className="text-[#1E2B5F]">{picked.stock - qty}</strong></p>}
+            {needRoom ? <p className="text-sm text-[#4B5E73]">This part is kept in {held.length} store rooms: choose which one you're taking it from.</p>
+              : available <= 0 ? <p className="rounded-xl bg-red-50 text-red-800 text-sm p-3">None in stock{room && held.length > 1 ? ` in ${room.storeRoomName}` : ""}. Ask purchasing, or raise a PO for this job on the full site.</p>
+              : available - qty < (room ? room.minStock : picked.minStock)
+                ? <p className="rounded-xl bg-[#FEF3C7] text-[#78350F] text-sm p-3">Stock will be <strong>{available - qty}</strong>, below the minimum of {room ? room.minStock : picked.minStock}. It will show in restock suggestions.</p>
+                : <p className="text-sm text-[#4B5E73]">Stock after issue: <strong className="text-[#1E2B5F]">{available - qty}</strong></p>}
           </Card>
         )}
         {!q.trim() && !picked && common.length > 0 && (
@@ -230,5 +261,37 @@ export function IssueToJob() {
         {!picked && !q.trim() && common.length === 0 && <p className="text-sm text-[#4B5E73] text-center py-6">Search for a part, or scan its label.</p>}
       </div>
     </Screen>
+  );
+}
+
+/* --------------------------------------------------------------- store room choice */
+
+/** Big tap targets for choosing which store room, shown when a part is kept in more than one. */
+function RoomChips({ rooms, value, onChange, unit, label = "From store room", optionalLabel }: {
+  rooms: PartStockRow[]; value: string | null; onChange: (id: string | null) => void; unit: string; label?: string;
+  /** Offer a "let the system decide" choice (e.g. a return goes back where it was issued from). */
+  optionalLabel?: string;
+}) {
+  if (rooms.length <= 1) return null;
+  const opt = "min-h-12 rounded-xl px-3 py-2 text-left border-2 text-sm";
+  return (
+    <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={label}>
+      <span className="font-semibold">{label}</span>
+      <div className="grid grid-cols-2 gap-2">
+        {optionalLabel && (
+          <button type="button" role="radio" aria-checked={value === null} onClick={() => onChange(null)}
+            className={cn(opt, value === null ? "border-[#F28C28] bg-[#FFF3E6]" : "border-transparent bg-[#F4F6F9]")}>
+            <span className="block font-semibold">{optionalLabel}</span>
+          </button>
+        )}
+        {rooms.map((r) => (
+          <button key={r.storeRoomId} type="button" role="radio" aria-checked={value === r.storeRoomId} onClick={() => onChange(r.storeRoomId)}
+            className={cn(opt, value === r.storeRoomId ? "border-[#F28C28] bg-[#FFF3E6]" : "border-transparent bg-[#F4F6F9]")}>
+            <span className="block font-semibold truncate">{r.storeRoomName}</span>
+            <span className={cn("text-xs", r.stock <= 0 ? "text-red-700" : "text-[#4B5E73]")}>{r.stock} {unit}{r.binId ? ` · ${r.binId}` : ""}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

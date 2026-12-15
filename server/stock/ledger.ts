@@ -6,11 +6,12 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db";
-import { inventory, stockLots, stockTakes, stockTransactions, jobs, assets } from "@shared/schema";
+import { inventory, partStock, stockLots, stockTakes, stockTransactions, jobs, assets } from "@shared/schema";
 import type { StockMovementInput, StockTransaction } from "@shared/schema";
 import { STOCK_IN_TYPES, STOCK_OUT_TYPES, type StockMovementType } from "@shared/constants";
 import { allocateFifo, averageUnitCost } from "./fifo";
 import { queueStockCheck } from "../notify";
+import { resolveMovementRoom, roomsOf, RoomError } from "./rooms";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -109,6 +110,19 @@ export async function recordMovement(
     throw new StockError(`Only ${part.stock} ${part.unit} of ${part.name} in stock`, 409);
   }
 
+  // Which store room: the one asked for, the part's only one, or (returns) where it was issued from.
+  let room: Awaited<ReturnType<typeof resolveMovementRoom>>;
+  try {
+    room = await resolveMovementRoom(tx, companyId, part.id, part.name, { storeRoomId: input.storeRoomId, delta, type, jobId: input.jobId });
+  } catch (err) {
+    if (err instanceof RoomError) throw new StockError(err.message, err.status);
+    throw err;
+  }
+  const newRoomStock = room ? room.stock + delta : null;
+  if (room && newRoomStock! < 0) {
+    throw new StockError(`Only ${room.stock} ${part.unit} of ${part.name} in that store room (${room.storeRoomId})`, 409);
+  }
+
   const partCost = part.unitCost === null ? null : Number(part.unitCost);
   const id = newTransactionId();
   let unitCost: number;
@@ -160,9 +174,17 @@ export async function recordMovement(
   // Low-stock alert the moment a part reaches its minimum or runs out (not for imports, which set
   // many parts at once; the morning summary covers those). Sent after a short re-check, so a
   // movement that's rolled back alerts nobody.
-  const crossedMin = part.minStock > 0 && part.stock > part.minStock && newStock <= part.minStock;
-  const ranOut = part.stock > 0 && newStock <= 0;
-  if (delta < 0 && (crossedMin || ranOut) && type !== "Import Adjustment") queueStockCheck(companyId, part.id);
+  if (room) {
+    await tx.update(partStock).set({
+      stock: newRoomStock!,
+      ...(type === "Stock Take Adjustment" ? { lastStockTaken: today } : {}),
+    }).where(and(eq(partStock.companyId, companyId), eq(partStock.partId, part.id), eq(partStock.storeRoomId, room.storeRoomId)));
+  }
+  // In a store room, its own minimum counts; otherwise the part's.
+  const [was, now, min] = room ? [room.stock, newRoomStock!, room.minStock] : [part.stock, newStock, part.minStock];
+  const crossedMin = min > 0 && was > min && now <= min;
+  const ranOut = was > 0 && now <= 0;
+  if (delta < 0 && (crossedMin || ranOut) && type !== "Import Adjustment") queueStockCheck(companyId, part.id, room?.storeRoomId ?? null);
 
   const [txn] = await tx.insert(stockTransactions).values({
     companyId,
@@ -177,6 +199,7 @@ export async function recordMovement(
     unitCost: unit4(unitCost),
     value: money(value),
     balanceAfter: newStock,
+    storeRoomId: room?.storeRoomId ?? null,
     jobId: input.jobId ?? null,
     assetId,
     poId: input.poId ?? null,
@@ -219,6 +242,9 @@ export async function setStockTo(
   type: "Stock In" | "Import Adjustment" | "Stock Take Adjustment", actor: Actor, reference: string,
 ): Promise<StockTransaction | null> {
   const part = await lockPart(tx, companyId, partId);
+  // Imports set a part's level; with several store rooms that's ambiguous.
+  const rooms = await roomsOf(tx, companyId, partId);
+  if (rooms.length > 1) throw new StockError(`${part.name} is kept in ${rooms.length} store rooms: change its stock per store room (stock take or adjustment), not by import`);
   const diff = target - part.stock;
   if (diff === 0) return null;
   const movementType = type === "Stock In" && diff < 0 ? "Import Adjustment" : type;
@@ -234,12 +260,13 @@ export interface StockTakeResult {
 
 /** Records a stock take: one stock_takes row per part, and an adjustment for each difference. */
 export async function recordStockTake(
-  companyId: number, counts: { partId: string; counted: number; reason?: string | null }[], actor: Actor, reference?: string | null,
+  companyId: number, counts: { partId: string; counted: number; storeRoomId?: string | null; reason?: string | null }[], actor: Actor, reference?: string | null,
 ): Promise<StockTakeResult> {
   const seen = new Set<string>();
   for (const c of counts) {
-    if (seen.has(c.partId)) throw new StockError(`Part ${c.partId} is counted twice`);
-    seen.add(c.partId);
+    const key = `${c.partId}@${c.storeRoomId ?? ""}`;
+    if (seen.has(key)) throw new StockError(`Part ${c.partId} is counted twice${c.storeRoomId ? ` in ${c.storeRoomId}` : ""}`);
+    seen.add(key);
   }
   return db.transaction(async (tx) => {
     let adjusted = 0;
@@ -247,10 +274,17 @@ export async function recordStockTake(
     const today = ukToday();
     for (const c of counts) {
       const part = await lockPart(tx, companyId, c.partId);
-      await tx.insert(stockTakes).values({ companyId, partId: part.id, expected: part.stock, counted: c.counted, userName: actor.name });
-      if (c.counted !== part.stock) {
+      // A count is for one store room: the one given, or the part's only one.
+      const rooms = await roomsOf(tx, companyId, part.id);
+      let room = c.storeRoomId ? rooms.find((r) => r.storeRoomId === c.storeRoomId) : rooms.length === 1 ? rooms[0] : undefined;
+      if (!c.storeRoomId && rooms.length > 1) throw new StockError(`${part.name} is kept in ${rooms.length} store rooms: count each store room separately`);
+      if (c.storeRoomId && !room) room = undefined; // counted in a store room it isn't in yet: expected 0
+      const expected = c.storeRoomId ? (room?.stock ?? 0) : room ? room.stock : part.stock;
+      const storeRoomId = c.storeRoomId ?? room?.storeRoomId ?? null;
+      await tx.insert(stockTakes).values({ companyId, partId: part.id, expected, counted: c.counted, userName: actor.name, storeRoomId });
+      if (c.counted !== expected) {
         const txn = await recordMovement(tx, companyId, {
-          partId: part.id, type: "Stock Take Adjustment", quantity: c.counted - part.stock,
+          partId: part.id, type: "Stock Take Adjustment", quantity: c.counted - expected, storeRoomId,
           reference: [reference || "Stock take", c.reason].filter(Boolean).join(": "),
         }, actor);
         adjusted++;

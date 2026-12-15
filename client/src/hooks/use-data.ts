@@ -21,6 +21,26 @@ export function useBins() {
   return useQuery({ queryKey: ["/api/bins"] });
 }
 
+/** A part's stock in one store room (see server/stock/rooms.ts). */
+export type PartStockRow = {
+  partId: string; storeRoomId: string; storeRoomName: string; siteId: string; binId: string | null;
+  stock: number; minStock: number; reorderQty: number | null; lastStockTaken: string | null;
+};
+export function usePartStock() {
+  return useQuery<PartStockRow[]>({ queryKey: ["/api/part-stock"] });
+}
+/** Store-room rows grouped by part. */
+export function roomsByPart(rows: PartStockRow[]) {
+  const map = new Map<string, PartStockRow[]>();
+  for (const r of rows) map.set(r.partId, [...(map.get(r.partId) ?? []), r]);
+  return map;
+}
+/** Below its minimum in any store room (or overall, for parts not in a store room yet). */
+export function isPartLow(part: { stock: number; minStock: number }, rooms: PartStockRow[] | undefined) {
+  if (rooms && rooms.length) return rooms.some((r) => r.minStock > 0 && r.stock < r.minStock);
+  return part.stock < part.minStock;
+}
+
 export function useDashboardSummary() {
   return useQuery({ queryKey: ["/api/dashboard/summary"] });
 }

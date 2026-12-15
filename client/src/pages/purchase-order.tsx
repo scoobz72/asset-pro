@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowLeft, Loader2, Printer, Send, CheckCircle2, XCircle, Undo2, PackageCheck, Pencil, Ban, Lock, Inbox, FileText, Trash2, BadgeCheck } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useBins } from "@/hooks/use-data";
+import { useBins, useStoreRooms } from "@/hooks/use-data";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentUser, PRIVILEGED_ROLES, ADMIN_ROLES } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
@@ -103,6 +103,12 @@ function ActionDialog({ po, action, onClose, privileged }: { po: PoDetail; actio
   );
 }
 
+/** Store room name for an id (falls back to the id). */
+function useRoomName() {
+  const { data = [] } = useStoreRooms();
+  return (id: string) => (data as { id: string; name: string }[]).find((r) => r.id === id)?.name ?? id;
+}
+
 function ReceiveDialog({ po, open, onClose, privileged }: { po: PoDetail; open: boolean; onClose: () => void; privileged: boolean }) {
   const { toast } = useToast();
   const outstanding = po.lines.filter((l) => l.outstanding > 0);
@@ -110,6 +116,7 @@ function ReceiveDialog({ po, open, onClose, privileged }: { po: PoDetail; open: 
   const [binFor, setBinFor] = useState<Record<number, string>>({});
   const { data: binsData = [] } = useBins();
   const binList = binsData as { id: string; storeRoomId: string; description: string | null }[];
+  const roomName = useRoomName();
   const [deliveryNote, setDeliveryNote] = useState("");
   const [rate, setRate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -171,7 +178,7 @@ function ReceiveDialog({ po, open, onClose, privileged }: { po: PoDetail; open: 
                 <TableHead>Line</TableHead>
                 <TableHead className="text-right">Ordered</TableHead>
                 <TableHead className="text-right">Delivered so far</TableHead>
-                <TableHead className="w-40">Bin</TableHead>
+                <TableHead className="w-40">Put away in bin</TableHead>
                 <TableHead className="text-right w-28">Delivered now</TableHead>
               </TableRow>
             </TableHeader>
@@ -180,13 +187,13 @@ function ReceiveDialog({ po, open, onClose, privileged }: { po: PoDetail; open: 
                 <TableRow key={l.id}>
                   <TableCell>
                     <div className="text-sm font-medium">{l.lineNo}. {l.description}</div>
-                    <div className="text-xs text-muted-foreground">{l.partId ? `Stock part ${l.partId}` : "Non-stock item"} · {formatMoney(l.unitPrice, po.currency)} each</div>
+                    <div className="text-xs text-muted-foreground">{l.partId ? `Stock part ${l.partId}` : "Non-stock item"}{l.storeRoomId ? ` · into ${roomName(l.storeRoomId)}` : ""} · {formatMoney(l.unitPrice, po.currency)} each</div>
                   </TableCell>
                   <TableCell className="text-right">{l.quantity}</TableCell>
                   <TableCell className="text-right">{l.quantityReceived}</TableCell>
                   <TableCell>
                     {l.partId ? (
-                      <BinSelect bins={binList} className="h-8" value={binFor[l.id] ?? l.binId ?? ""} onChange={(v) => setBinFor((x) => ({ ...x, [l.id]: v }))} />
+                      <BinSelect bins={binList} storeRoomId={l.storeRoomId} className="h-8" value={binFor[l.id] ?? l.binId ?? ""} onChange={(v) => setBinFor((x) => ({ ...x, [l.id]: v }))} />
                     ) : <span className="text-xs text-muted-foreground">Non-stock</span>}
                   </TableCell>
                   <TableCell>
@@ -471,6 +478,7 @@ function InvoicesCard({ po, canManage }: { po: PoDetail; canManage: boolean }) {
 }
 
 export default function PurchaseOrderPage() {
+  const roomName = useRoomName();
   const params = useParams<{ id: string }>();
   const id = decodeURIComponent(params.id ?? "");
   const [, navigate] = useLocation();
@@ -591,7 +599,7 @@ export default function PurchaseOrderPage() {
                 <TableHead className="text-right">Qty</TableHead>
                 <TableHead className="text-right">Unit price</TableHead>
                 <TableHead className="text-right">Line total</TableHead>
-                <TableHead>Bin</TableHead>
+                <TableHead>Store room · bin</TableHead>
                 <TableHead>Delivery</TableHead>
                 <TableHead>Invoiced</TableHead>
               </TableRow>
@@ -607,7 +615,7 @@ export default function PurchaseOrderPage() {
                   <TableCell className="text-right">{l.quantity}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{formatMoney(l.unitPrice, po.currency)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{formatMoney(l.quantity * Number(l.unitPrice), po.currency)}</TableCell>
-                  <TableCell className="font-mono text-xs">{l.partId ? (l.binId ?? "—") : ""}</TableCell>
+                  <TableCell className="text-xs">{l.partId ? (<>{l.storeRoomId ? <div className="font-medium">{roomName(l.storeRoomId)}</div> : null}<div className="font-mono">{l.binId ?? "—"}</div></>) : ""}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={cn("whitespace-nowrap",
                       l.deliveryStatus === "Fully delivered" && "bg-green-50 text-green-700 border-green-200",

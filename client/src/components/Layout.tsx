@@ -23,6 +23,7 @@ import {
   ClipboardEdit,
   Building2, Receipt,
   CalendarClock,
+  Warehouse,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -53,6 +54,7 @@ const baseNavigation = [
   { name: 'Asset Audits', href: '/audits', icon: ScanLine },
   { name: 'Locations', href: '/locations', icon: MapPin },
   { name: 'Inventory', href: '/inventory', icon: Wrench },
+  { name: 'Store rooms', href: '/store-rooms', icon: Warehouse },
   { name: 'Suppliers', href: '/suppliers', icon: Truck },
   { name: 'Purchase Orders', href: '/purchase-orders', icon: ShoppingCart },
   { name: 'Invoices', href: '/invoices', icon: Receipt },

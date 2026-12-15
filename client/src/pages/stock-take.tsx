@@ -1,7 +1,7 @@
 import Layout from "@/components/Layout";
 import { matchesSearch } from "@/lib/search";
 import { useState } from "react";
-import { useInventory, useLocations, useBins, useStoreRooms } from "@/hooks/use-data";
+import { useInventory, useLocations, useBins, useStoreRooms, usePartStock } from "@/hooks/use-data";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -57,15 +57,26 @@ export default function StockTake() {
   const bins = binsData as any[];
   const storeRooms = storeRoomsData as any[];
 
-  /** Stock is counted by store room: the room that holds the part's bin. */
+  /**
+   * Stock is counted by store room. A part kept in several store rooms is counted once per room
+   * (each with that room's stock and bin); a part not in a store room yet goes by its bin.
+   */
+  const { data: stockRows = [] } = usePartStock();
+  const lines = inventory.flatMap((item: any) => {
+    const held = stockRows.filter((r) => r.partId === item.id);
+    return held.length
+      ? held.map((r) => ({ ...item, key: `${item.id}@${r.storeRoomId}`, stock: r.stock, binId: r.binId, storeRoomId: r.storeRoomId, area: r.storeRoomName }))
+      : [{ ...item, key: item.id, storeRoomId: null, area: null }];
+  });
   const NO_BIN = "No bin assigned";
   const areaOf = (item: any): string => {
+    if (item.area) return item.area;
     const bin = bins.find((b) => b.id === item.binId);
     const room = bin && storeRooms.find((r) => r.id === bin.storeRoomId);
     return room ? room.name : NO_BIN;
   };
 
-  const inventoryLocations = Array.from(new Set(inventory.map(areaOf))).sort((a, b) =>
+  const inventoryLocations = Array.from(new Set(lines.map(areaOf))).sort((a, b) =>
     a === NO_BIN ? 1 : b === NO_BIN ? -1 : a.localeCompare(b));
 
   const handleLocationToggle = (loc: string) => {
@@ -76,7 +87,7 @@ export default function StockTake() {
     );
   };
 
-  const filteredInventory = inventory.filter((item: any) => 
+  const filteredInventory = lines.filter((item: any) => 
     selectedLocations.includes(areaOf(item)) &&
     matchesSearch(searchQuery, item.id, item.name, item.category, item.manufacturerPartNo, item.binId)
   );
@@ -94,7 +105,7 @@ export default function StockTake() {
     const initialCounts: Record<string, number> = {};
     const initialReasons: Record<string, string> = {};
     filteredInventory.forEach((item: any) => {
-      initialCounts[item.id] = item.stock;
+      initialCounts[item.key] = item.stock;
     });
     setCountedItems(initialCounts);
     setReasons(initialReasons);
@@ -139,8 +150,8 @@ export default function StockTake() {
   // One request: the server records every count and adjusts any difference through the ledger.
   const submitStockTake = async () => {
     const counts = filteredInventory
-      .filter((item: any) => countedItems[item.id] !== undefined)
-      .map((item: any) => ({ partId: item.id, counted: countedItems[item.id], reason: reasons[item.id] || undefined }));
+      .filter((item: any) => countedItems[item.key] !== undefined)
+      .map((item: any) => ({ partId: item.id, storeRoomId: item.storeRoomId ?? undefined, counted: countedItems[item.key], reason: reasons[item.key] || undefined }));
     if (counts.length === 0) {
       toast({ title: "Nothing counted", description: "Enter at least one count first.", variant: "destructive" });
       return;
@@ -149,7 +160,7 @@ export default function StockTake() {
     try {
       const res = await apiRequest("POST", "/api/stock/stock-take", { counts, reference: "Stock take" });
       const result: { counted: number; adjusted: number; valueChange: number } = await res.json();
-      for (const key of ["/api/transactions", "/api/inventory", "/api/dashboard/summary"]) {
+      for (const key of ["/api/transactions", "/api/inventory", "/api/part-stock", "/api/dashboard/summary"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       const value = result.valueChange === 0 ? "" : ` (${result.valueChange > 0 ? "+" : "−"}£${Math.abs(result.valueChange).toFixed(2)})`;
@@ -252,7 +263,7 @@ export default function StockTake() {
                         <label htmlFor={`loc-${loc}`} className="text-sm font-medium leading-none cursor-pointer flex justify-between w-full">
                           <span>{loc}</span>
                           <Badge variant="secondary" className="text-xs">
-                            {inventory.filter((i: any) => areaOf(i) === loc).length} items
+                            {lines.filter((i: any) => areaOf(i) === loc).length} items
                           </Badge>
                         </label>
                       </div>
@@ -327,13 +338,13 @@ export default function StockTake() {
                   </TableRow>
                 ) : (
                   filteredInventory.map((item: any) => {
-                    const count = countedItems[item.id] !== undefined ? countedItems[item.id] : '';
+                    const count = countedItems[item.key] !== undefined ? countedItems[item.key] : '';
                     const numCount = typeof count === 'number' ? count : 0;
                     const variance = numCount - item.stock;
                     const hasVariance = variance !== 0 && typeof count === 'number';
                     
                     return (
-                      <TableRow key={item.id} className={cn(hasVariance && "bg-orange-50/50 dark:bg-orange-950/20")}>
+                      <TableRow key={item.key} className={cn(hasVariance && "bg-orange-50/50 dark:bg-orange-950/20")}>
                         <TableCell className="font-mono text-xs px-4">{item.id}</TableCell>
                         <TableCell className="font-medium">{item.name}</TableCell>
                         <TableCell>
@@ -352,10 +363,10 @@ export default function StockTake() {
                                 hasVariance && "border-orange-300 focus-visible:ring-orange-500"
                               )}
                               value={count}
-                              onChange={(e) => handleCountChange(item.id, e.target.value, item.stock)}
+                              onChange={(e) => handleCountChange(item.key, e.target.value, item.stock)}
                               onBlur={(e) => {
                                 if (e.target.value === "") {
-                                  handleCountChange(item.id, "0", item.stock);
+                                  handleCountChange(item.key, "0", item.stock);
                                 }
                               }}
                             />
@@ -377,8 +388,8 @@ export default function StockTake() {
                         <TableCell>
                           {hasVariance ? (
                             <Select 
-                              value={reasons[item.id] || ""} 
-                              onValueChange={(val) => handleReasonChange(item.id, val)}
+                              value={reasons[item.key] || ""} 
+                              onValueChange={(val) => handleReasonChange(item.key, val)}
                             >
                               <SelectTrigger className="h-9">
                                 <SelectValue placeholder="Select Reason" />

@@ -210,6 +210,37 @@ export const inventory = pgTable("inventory", {
   foreignKey({ name: "inventory_secondary_supplier_fk", columns: [t.companyId, t.secondarySupplierId], foreignColumns: [suppliers.companyId, suppliers.id] }),
 ]);
 
+/**
+ * Stock of a part in one store room. A stock code can be held in several store rooms, each with
+ * its own quantity, minimum, reorder quantity and bin; the part's `inventory.stock` is the total
+ * (any stock not yet given a store room counts towards the total only).
+ * Only the stock ledger changes `stock` (server/stock/ledger.ts).
+ */
+export const partStock = pgTable("part_stock", {
+  partId: text("part_id").notNull(),
+  storeRoomId: text("store_room_id").notNull(),
+  binId: text("bin_id"),
+  stock: integer("stock").notNull().default(0),
+  minStock: integer("min_stock").notNull().default(0),
+  reorderQty: integer("reorder_qty"),
+  lastStockTaken: text("last_stock_taken"),
+  companyId: companyId(),
+}, (t) => [
+  primaryKey({ columns: [t.companyId, t.partId, t.storeRoomId], name: "part_stock_pkey" }),
+  foreignKey({ name: "part_stock_part_fk", columns: [t.companyId, t.partId], foreignColumns: [inventory.companyId, inventory.id] }).onDelete("cascade"),
+  foreignKey({ name: "part_stock_store_room_fk", columns: [t.companyId, t.storeRoomId], foreignColumns: [storeRooms.companyId, storeRooms.id] }),
+  // part_stock_bin_fk (bin_id → bins, ON DELETE SET NULL (bin_id)) is created in migration 018.
+  index("part_stock_room_idx").on(t.companyId, t.storeRoomId),
+]);
+export type PartStock = typeof partStock.$inferSelect;
+
+export const partStockInputSchema = z.object({
+  binId: z.string().trim().min(1).max(50).optional().nullable(),
+  minStock: z.number().int().min(0).max(1_000_000).default(0),
+  reorderQty: z.number().int().min(1).max(1_000_000).optional().nullable(),
+}).strict();
+export type PartStockInput = z.infer<typeof partStockInputSchema>;
+
 export const suppliers = pgTable("suppliers", {
   id: text("id").notNull(),
   name: text("name").notNull(),
@@ -288,6 +319,8 @@ export const stockTransactions = pgTable("stock_transactions", {
   value: numeric("value", { precision: 12, scale: 2 }),
   /** Stock on hand for the part straight after this movement. */
   balanceAfter: integer("balance_after"),
+  /** Store room the stock moved in or out of (null: stock not yet given a store room). */
+  storeRoomId: text("store_room_id"),
   jobId: text("job_id"),
   assetId: text("asset_id"),
   poId: text("po_id"),
@@ -600,6 +633,8 @@ export const stockTakes = pgTable("stock_takes", {
   expected: integer("expected").notNull(),
   counted: integer("counted").notNull(),
   userName: text("user_name"),
+  /** Store room counted (null: the part's whole stock). */
+  storeRoomId: text("store_room_id"),
   companyId: companyId(),
 }, (t) => [
   foreignKey({ name: "stock_takes_part_fk", columns: [t.companyId, t.partId], foreignColumns: [inventory.companyId, inventory.id] }),
@@ -659,6 +694,8 @@ export const purchaseOrderLines = pgTable("purchase_order_lines", {
   quantityCancelled: integer("quantity_cancelled").notNull().default(0),
   /** Bin the part is to go into when it arrives (stock parts). */
   binId: text("bin_id"),
+  /** Store room this line replenishes (stock parts). */
+  storeRoomId: text("store_room_id"),
   companyId: companyId(),
 }, (t) => [
   foreignKey({ name: "purchase_order_lines_po_fk", columns: [t.companyId, t.poId], foreignColumns: [purchaseOrders.companyId, purchaseOrders.id] }).onDelete("cascade"),
@@ -877,6 +914,8 @@ export const stockMovementSchema = z.object({
   jobId: z.string().trim().min(1).max(50).optional().nullable(),
   assetId: z.string().trim().min(1).max(50).optional().nullable(),
   poId: z.string().trim().min(1).max(50).optional().nullable(),
+  /** Store room the stock comes out of / goes into. Needed when the part is in several. */
+  storeRoomId: z.string().trim().min(1).max(50).optional().nullable(),
   reference: z.string().trim().max(200).optional().nullable(),
 }).strict();
 export type StockMovementInput = z.infer<typeof stockMovementSchema>;
@@ -885,6 +924,8 @@ export const stockTakeSchema = z.object({
   counts: z.array(z.object({
     partId: z.string().trim().min(1).max(50),
     counted: z.number().int().min(0).max(1_000_000),
+    /** Store room counted; needed when the part is in several. */
+    storeRoomId: z.string().trim().min(1).max(50).optional().nullable(),
     /** Why the count differs (e.g. "Damaged"); saved as the adjustment's reference. */
     reason: z.string().trim().max(100).optional().nullable(),
   }).strict()).min(1).max(5000),
@@ -911,6 +952,8 @@ export const poDraftSchema = z.object({
     quantity: z.number().int().min(1).max(1_000_000),
     unitPrice: money4,
     binId: z.string().trim().min(1).max(50).optional().nullable(),
+    /** Store room the line replenishes; needed when the part is in several. */
+    storeRoomId: z.string().trim().min(1).max(50).optional().nullable(),
   }).strict()).min(1, "Add at least one line").max(200),
 }).strict();
 export type PoDraftInput = z.infer<typeof poDraftSchema>;
@@ -1020,6 +1063,7 @@ export const reorderCreateSchema = z.object({
   items: z.array(z.object({
     partId: z.string().trim().min(1).max(50),
     quantity: z.number().int().min(1).max(1_000_000),
+    storeRoomId: z.string().trim().min(1).max(50).optional().nullable(),
   }).strict()).min(1).max(1000),
 }).strict();
 export const insertAssetAuditSchema = createInsertSchema(assetAudits).omit({ companyId: true });

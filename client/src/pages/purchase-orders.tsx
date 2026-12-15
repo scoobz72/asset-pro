@@ -31,6 +31,8 @@ type View = keyof typeof VIEWS;
 
 type Suggestion = {
   partId: string; name: string; unit: string; stock: number; onOrder: number; minStock: number; reorderQty: number | null;
+  /** Suggestions are per store room for parts kept in store rooms. */
+  storeRoomId: string | null; storeRoomName: string | null;
   suggestedQty: number; supplierId: string | null; supplierName: string | null; currency: string;
   unitCostHome: number | null; unitPrice: number | null; leadTime: number | null;
 };
@@ -42,11 +44,12 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
   const [qty, setQty] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const chosen = data.filter((s) => selected[s.partId] ?? !!s.supplierId);
+  const keyOf = (s: Suggestion) => `${s.partId}@${s.storeRoomId ?? ""}`;
+  const chosen = data.filter((s) => selected[keyOf(s)] ?? !!s.supplierId);
   const create = async () => {
     setSaving(true);
     try {
-      const items = chosen.map((s) => ({ partId: s.partId, quantity: Math.max(1, parseInt(qty[s.partId] ?? String(s.suggestedQty), 10) || 1) }));
+      const items = chosen.map((s) => ({ partId: s.partId, storeRoomId: s.storeRoomId, quantity: Math.max(1, parseInt(qty[keyOf(s)] ?? String(s.suggestedQty), 10) || 1) }));
       const res = await apiRequest("POST", "/api/purchasing/reorder", { items });
       const { created } = await res.json();
       invalidatePurchasing();
@@ -76,8 +79,9 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
         <DialogHeader>
           <DialogTitle>Reorder suggestions</DialogTitle>
           <DialogDescription>
-            Parts at or below minimum stock, after counting what's already on order. Selected lines become one draft PO per
-            supplier, in that supplier's currency, priced from the part's unit cost.
+            Parts at or below minimum stock in each store room, after counting what's already on order for that room. Selected
+            lines become one draft PO per supplier, in that supplier's currency, priced from the part's unit cost; each line
+            replenishes the store room shown.
           </DialogDescription>
         </DialogHeader>
         {isLoading ? (
@@ -94,6 +98,7 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
                     <TableRow>
                       <TableHead className="w-8" />
                       <TableHead>Part</TableHead>
+                      <TableHead>Store room</TableHead>
                       <TableHead className="text-right">Stock</TableHead>
                       <TableHead className="text-right">On order</TableHead>
                       <TableHead className="text-right">Min</TableHead>
@@ -103,24 +108,26 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
                   </TableHeader>
                   <TableBody>
                     {items.map((s) => {
-                      const checked = selected[s.partId] ?? !!s.supplierId;
+                      const k = keyOf(s);
+                      const checked = selected[k] ?? !!s.supplierId;
                       return (
-                        <TableRow key={s.partId}>
+                        <TableRow key={k}>
                           <TableCell>
                             <Checkbox checked={checked} disabled={!s.supplierId} aria-label={`Order ${s.name}`}
-                              onCheckedChange={(v) => setSelected((x) => ({ ...x, [s.partId]: !!v }))} />
+                              onCheckedChange={(v) => setSelected((x) => ({ ...x, [k]: !!v }))} />
                           </TableCell>
                           <TableCell>
                             <div className="font-medium text-sm">{s.name}</div>
                             <div className="text-xs text-muted-foreground font-mono">{s.partId}</div>
                             {!s.supplierId && <div className="text-xs text-destructive">Set a primary supplier on the part to order it here.</div>}
                           </TableCell>
+                          <TableCell className="text-sm">{s.storeRoomName ?? <span className="text-muted-foreground">—</span>}</TableCell>
                           <TableCell className="text-right">{s.stock} {s.unit}</TableCell>
                           <TableCell className="text-right">{s.onOrder}</TableCell>
                           <TableCell className="text-right">{s.minStock}</TableCell>
                           <TableCell>
-                            <Input className="h-8 text-right" type="number" min={1} value={qty[s.partId] ?? String(s.suggestedQty)}
-                              onChange={(e) => setQty((x) => ({ ...x, [s.partId]: e.target.value }))} disabled={!checked} />
+                            <Input className="h-8 text-right" type="number" min={1} value={qty[k] ?? String(s.suggestedQty)}
+                              onChange={(e) => setQty((x) => ({ ...x, [k]: e.target.value }))} disabled={!checked} />
                           </TableCell>
                           <TableCell className="text-right text-sm whitespace-nowrap">
                             {s.unitPrice === null ? <span className="text-muted-foreground">set on PO</span> : formatMoney(s.unitPrice, s.currency)}

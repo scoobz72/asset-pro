@@ -7,11 +7,12 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
   purchaseOrders, purchaseOrderLines, goodsReceipts, goodsReceiptLines, poEvents,
-  suppliers, inventory, jobs, users, bins, supplierInvoices, supplierInvoiceLines,
+  suppliers, inventory, jobs, users, bins, storeRooms, supplierInvoices, supplierInvoiceLines,
   type PoDraftInput, type GoodsReceiptInput, type SupplierInvoiceInput, type PurchaseOrder, type PurchaseOrderLine,
 } from "@shared/schema";
 import { HOME_CURRENCY, PO_OPEN_STATUSES, formatMoney } from "@shared/constants";
 import { recordMovement, ukToday, type Tx } from "../stock/ledger";
+import { adoptBin, listPartStock, roomOfBin, roomsByPart } from "../stock/rooms";
 import { quoteRate, toHome, type RateQuote } from "./rates";
 import {
   checkTransition, checkApprover, canManage, isPrivilegedRole, outstanding, lineDeliveryStatus,
@@ -91,15 +92,38 @@ async function validateLines(tx: Tx, companyId: number, lines: PoDraftInput["lin
   const parts = partIds.length === 0 ? [] : await tx.select({ id: inventory.id, name: inventory.name, binId: inventory.binId }).from(inventory)
     .where(and(eq(inventory.companyId, companyId), inArray(inventory.id, partIds)));
   const byId = new Map(parts.map((p) => [p.id, p]));
-  const binIds = await knownBins(tx, companyId, lines.map((l) => l.binId));
+  const roomRows = await roomsByPart(tx, companyId, partIds);
+  const binRows = await tx.select({ id: bins.id, storeRoomId: bins.storeRoomId }).from(bins).where(eq(bins.companyId, companyId));
+  const roomOfBinId = new Map(binRows.map((b) => [b.id, b.storeRoomId]));
+  const roomList = await tx.select({ id: storeRooms.id, name: storeRooms.name }).from(storeRooms).where(eq(storeRooms.companyId, companyId));
+  const roomName = new Map(roomList.map((r) => [r.id, r.name]));
   return lines.map((l, i) => {
-    if (l.partId && !byId.has(l.partId)) throw new PoError(`Line ${i + 1}: part ${l.partId} not found`);
+    const n = i + 1;
+    if (l.partId && !byId.has(l.partId)) throw new PoError(`Line ${n}: part ${l.partId} not found`);
     const description = (l.description ?? "").trim() || (l.partId ? byId.get(l.partId)!.name : "");
-    if (!description) throw new PoError(`Line ${i + 1}: enter a description for a non-stock item`);
-    if (l.binId && !binIds.has(l.binId)) throw new PoError(`Line ${i + 1}: bin ${l.binId} not found`);
-    // Stock parts default to the bin the part already lives in.
-    const binId = l.partId ? (l.binId || byId.get(l.partId)!.binId || null) : null;
-    return { lineNo: i + 1, partId: l.partId ?? null, description, quantity: l.quantity, unitPrice: Number(l.unitPrice), binId };
+    if (!description) throw new PoError(`Line ${n}: enter a description for a non-stock item`);
+    if (l.binId && !roomOfBinId.has(l.binId)) throw new PoError(`Line ${n}: bin ${l.binId} not found`);
+    if (!l.partId) return { lineNo: n, partId: null, description, quantity: l.quantity, unitPrice: Number(l.unitPrice), binId: null, storeRoomId: null };
+
+    // Which store room this line replenishes: chosen, else the bin's, else the part's only one.
+    const part = byId.get(l.partId)!;
+    const held = roomRows.get(l.partId) ?? [];
+    let storeRoomId = l.storeRoomId ?? (l.binId ? roomOfBinId.get(l.binId)! : null);
+    if (storeRoomId && !roomName.has(storeRoomId)) throw new PoError(`Line ${n}: store room ${storeRoomId} not found`);
+    if (!storeRoomId) {
+      if (held.length === 1) storeRoomId = held[0].storeRoomId;
+      else if (held.length > 1) {
+        throw new PoError(`Line ${n}: ${part.name} is kept in ${held.length} store rooms (${held.map((h) => roomName.get(h.storeRoomId) ?? h.storeRoomId).join(", ")}). Choose which store room this line replenishes.`);
+      }
+    }
+    if (l.binId && storeRoomId && roomOfBinId.get(l.binId) !== storeRoomId) {
+      throw new PoError(`Line ${n}: bin ${l.binId} isn't in ${roomName.get(storeRoomId) ?? storeRoomId}`);
+    }
+    // Default bin: the part's bin in that store room (or its old single bin, if that's in the room).
+    const inRoom = held.find((h) => h.storeRoomId === storeRoomId);
+    const legacyBin = part.binId && (!storeRoomId || roomOfBinId.get(part.binId) === storeRoomId) ? part.binId : null;
+    const binId = l.binId || inRoom?.binId || legacyBin || null;
+    return { lineNo: n, partId: l.partId, description, quantity: l.quantity, unitPrice: Number(l.unitPrice), binId, storeRoomId };
   });
 }
 
@@ -132,7 +156,7 @@ async function writeLines(tx: Tx, companyId: number, poId: string, lines: Awaite
   await tx.delete(purchaseOrderLines).where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, poId)));
   await tx.insert(purchaseOrderLines).values(lines.map((l) => ({
     companyId, poId, lineNo: l.lineNo, partId: l.partId, description: l.description, quantity: l.quantity,
-    unitPrice: l.unitPrice.toFixed(4), binId: l.binId,
+    unitPrice: l.unitPrice.toFixed(4), binId: l.binId, storeRoomId: l.storeRoomId,
   })));
 }
 
@@ -314,18 +338,20 @@ export function receiveGoods(companyId: number, id: string, input: GoodsReceiptI
       let transactionId: string | null = null;
       let binId: string | null = null;
       if (line.partId) {
-        const [part] = await tx.select({ binId: inventory.binId }).from(inventory)
-          .where(and(eq(inventory.companyId, companyId), eq(inventory.id, line.partId)));
-        binId = r.binId || line.binId || part?.binId || null;
-        // The part lives in one bin: putting it away somewhere new moves the part's bin location.
-        if (binId && part && part.binId !== binId) {
-          await tx.update(inventory).set({ binId }).where(and(eq(inventory.companyId, companyId), eq(inventory.id, line.partId)));
-          summary.push(`${line.partId} bin ${part.binId ?? "none"} → ${binId}`);
+        binId = r.binId || line.binId || null;
+        // Goods go into the line's store room; a bin chosen at delivery must be in it.
+        const binRoom = binId ? await roomOfBin(tx, companyId, binId).catch(() => null) : null;
+        if (binId && !binRoom) throw new PoError(`Bin ${binId} not found`);
+        if (binId && line.storeRoomId && binRoom !== line.storeRoomId) {
+          throw new PoError(`Line ${line.lineNo}: bin ${binId} isn't in the store room this line replenishes (${line.storeRoomId})`);
         }
+        const storeRoomId = line.storeRoomId ?? binRoom ?? null;
+        // A part with no store room yet takes the bin's; one already in the room records the bin.
+        await adoptBin(tx, companyId, line.partId, binId);
         const unitPrice = Number(line.unitPrice);
         const txn = await recordMovement(tx, companyId, {
           partId: line.partId, type: "Purchase Order", quantity: r.quantity, unitCost: toHome(unitPrice, q.rate),
-          poId: id, jobId: po.jobId ?? undefined,
+          poId: id, jobId: po.jobId ?? undefined, storeRoomId,
           reference: [id, deliveryNote, binId ? `bin ${binId}` : null].filter(Boolean).join(" / "),
         }, actor, po.currency === HOME_CURRENCY ? undefined : { currency: po.currency, originalUnitCost: unitPrice, exchangeRate: q.rate });
         transactionId = txn.id;
@@ -514,6 +540,18 @@ export async function listPos(companyId: number) {
     .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) || b.id.localeCompare(a.id));
 }
 
+/** Quantity on order per part and store room (`partId@storeRoomId`): outstanding on open POs. */
+export async function onOrderByPartRoom(companyId: number): Promise<Map<string, number>> {
+  const rows = await db.select({
+    partId: purchaseOrderLines.partId, storeRoomId: purchaseOrderLines.storeRoomId,
+    qty: sql<number>`sum(${purchaseOrderLines.quantity} - ${purchaseOrderLines.quantityReceived} - ${purchaseOrderLines.quantityCancelled})::int`,
+  }).from(purchaseOrderLines)
+    .innerJoin(purchaseOrders, and(eq(purchaseOrders.companyId, purchaseOrderLines.companyId), eq(purchaseOrders.id, purchaseOrderLines.poId)))
+    .where(and(eq(purchaseOrderLines.companyId, companyId), inArray(purchaseOrders.status, [...PO_OPEN_STATUSES]), sql`${purchaseOrderLines.partId} is not null and ${purchaseOrderLines.storeRoomId} is not null`))
+    .groupBy(purchaseOrderLines.partId, purchaseOrderLines.storeRoomId);
+  return new Map(rows.map((r) => [`${r.partId}@${r.storeRoomId}`, Number(r.qty)]));
+}
+
 /** Quantity on order per part: outstanding on POs that are still open. */
 export async function onOrderByPart(companyId: number): Promise<Map<string, number>> {
   const rows = await db.select({
@@ -536,9 +574,20 @@ export async function reorderSuggestions(companyId: number) {
   const today = ukToday();
   const rateCache = new Map<string, RateQuote | null>();
   const out = [];
+  // Parts held in store rooms are judged per store room (that room's stock, minimum and orders).
+  const rooms = await listPartStock(companyId);
+  const roomsOfPart = new Map<string, typeof rooms>();
+  for (const r of rooms) roomsOfPart.set(r.partId, [...(roomsOfPart.get(r.partId) ?? []), r]);
+  const onOrderRoom = await onOrderByPartRoom(companyId);
+  type Need = { stock: number; minStock: number; reorderQty: number | null; ordered: number; storeRoomId: string | null; storeRoomName: string | null };
   for (const p of parts) {
-    const ordered = onOrder.get(p.id) ?? 0;
-    if (p.minStock <= 0 || p.stock + ordered > p.minStock) continue;
+    const held = roomsOfPart.get(p.id) ?? [];
+    const needs: Need[] = held.length
+      ? held.map((r) => ({ stock: r.stock, minStock: r.minStock, reorderQty: r.reorderQty ?? p.reorderQty, ordered: onOrderRoom.get(`${p.id}@${r.storeRoomId}`) ?? 0, storeRoomId: r.storeRoomId, storeRoomName: r.storeRoomName }))
+      : [{ stock: p.stock, minStock: p.minStock, reorderQty: p.reorderQty, ordered: onOrder.get(p.id) ?? 0, storeRoomId: null, storeRoomName: null }];
+    for (const need of needs) {
+    const ordered = need.ordered;
+    if (need.minStock <= 0 || need.stock + ordered > need.minStock) continue;
     const supplier = p.primarySupplierId ? supplierById.get(p.primarySupplierId) : undefined;
     const currency = supplier?.currency ?? HOME_CURRENCY;
     if (!rateCache.has(currency)) rateCache.set(currency, await quoteRate(db, currency, today));
@@ -546,20 +595,22 @@ export async function reorderSuggestions(companyId: number) {
     const homeCost = p.unitCost === null ? null : Number(p.unitCost);
     out.push({
       partId: p.id, name: p.name, category: p.category, unit: p.unit,
-      stock: p.stock, onOrder: ordered, minStock: p.minStock, reorderQty: p.reorderQty,
-      suggestedQty: suggestedQuantity({ stock: p.stock, onOrder: ordered, minStock: p.minStock, reorderQty: p.reorderQty }),
+      storeRoomId: need.storeRoomId, storeRoomName: need.storeRoomName,
+      stock: need.stock, onOrder: ordered, minStock: need.minStock, reorderQty: need.reorderQty,
+      suggestedQty: suggestedQuantity({ stock: need.stock, onOrder: ordered, minStock: need.minStock, reorderQty: need.reorderQty }),
       supplierId: supplier?.id ?? null, supplierName: supplier?.name ?? null, currency,
       unitCostHome: homeCost,
       /** Price in the supplier's currency (home cost converted at today's rate), if known. */
       unitPrice: homeCost === null ? null : q ? Math.round((homeCost / q.rate) * 10000) / 10000 : null,
       leadTime: supplier?.leadTimeDays ?? p.leadTime ?? null,
     });
+    }
   }
   return out.sort((a, b) => (a.supplierName ?? "~").localeCompare(b.supplierName ?? "~") || a.partId.localeCompare(b.partId));
 }
 
 /** Creates one Draft PO per primary supplier from the selected reorder lines. */
-export function createFromReorder(companyId: number, items: { partId: string; quantity: number }[], actor: PoActor) {
+export function createFromReorder(companyId: number, items: { partId: string; quantity: number; storeRoomId?: string | null }[], actor: PoActor) {
   return db.transaction(async (tx) => {
     const ids = Array.from(new Set(items.map((i) => i.partId)));
     const parts = await tx.select().from(inventory).where(and(eq(inventory.companyId, companyId), inArray(inventory.id, ids)));
@@ -569,7 +620,7 @@ export function createFromReorder(companyId: number, items: { partId: string; qu
     const noSupplier = parts.filter((p) => !p.primarySupplierId).map((p) => p.id);
     if (noSupplier.length) throw new PoError(`Set a primary supplier first for: ${noSupplier.join(", ")}`);
 
-    const groups = new Map<string, { partId: string; quantity: number }[]>();
+    const groups = new Map<string, { partId: string; quantity: number; storeRoomId?: string | null }[]>();
     for (const item of items) {
       const supplierId = byId.get(item.partId)!.primarySupplierId!;
       if (!groups.has(supplierId)) groups.set(supplierId, []);
@@ -584,7 +635,7 @@ export function createFromReorder(companyId: number, items: { partId: string; qu
       const lines = group.map((i) => {
         const cost = byId.get(i.partId)!.unitCost;
         const price = cost === null || !q ? 0 : Math.round((Number(cost) / q.rate) * 10000) / 10000;
-        return { partId: i.partId, quantity: i.quantity, unitPrice: price };
+        return { partId: i.partId, quantity: i.quantity, unitPrice: price, storeRoomId: i.storeRoomId ?? null };
       });
       created.push(await createInTx(tx, companyId, { supplierId, currency, lines } as PoDraftInput, actor, `Created from reorder suggestions (${lines.length} line(s))`));
     }

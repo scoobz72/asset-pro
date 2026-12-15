@@ -1,0 +1,323 @@
+/**
+ * Store rooms: where spares are kept. Each store room belongs to a site, holds bins, and keeps
+ * its own stock of the parts held there (a stock code can be in several store rooms).
+ */
+import { Fragment, useMemo, useState } from "react";
+import { Link } from "wouter";
+import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Trash2, Warehouse } from "lucide-react";
+import Layout from "@/components/Layout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  useBins, useCreateMutation, useDeleteMutation, useInventory, usePartStock, useSites, useStoreRooms, useUpdateMutation,
+} from "@/hooks/use-data";
+import { useCurrentUser, PRIVILEGED_ROLES } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
+import { matchesSearch } from "@/lib/search";
+import { cn } from "@/lib/utils";
+import type { Bin, InventoryItem, Site, StoreRoom } from "@shared/schema";
+
+const KEYS = ["/api/store-rooms", "/api/bins", "/api/part-stock", "/api/inventory"];
+const ALL = "__all__";
+
+type RoomForm = { mode: "new" | "edit"; id: string; name: string; siteId: string };
+type BinForm = { storeRoomId: string; id: string; description: string };
+
+export default function StoreRooms() {
+  const { toast } = useToast();
+  const { data: me } = useCurrentUser();
+  const canDelete = PRIVILEGED_ROLES.includes(me?.role ?? "");
+  const { data: roomsData = [], isLoading } = useStoreRooms();
+  const { data: sitesData = [] } = useSites();
+  const { data: binsData = [] } = useBins();
+  const { data: partsData = [] } = useInventory();
+  const { data: stockRows = [] } = usePartStock();
+  const rooms = roomsData as StoreRoom[];
+  const sites = sitesData as Site[];
+  const bins = binsData as Bin[];
+  const parts = partsData as InventoryItem[];
+  const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+
+  const [siteId, setSiteId] = useState(ALL);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [roomForm, setRoomForm] = useState<RoomForm | null>(null);
+  const [binForm, setBinForm] = useState<BinForm | null>(null);
+
+  const createRoom = useCreateMutation("/api/store-rooms", KEYS);
+  const updateRoom = useUpdateMutation("/api/store-rooms", KEYS);
+  const deleteRoom = useDeleteMutation("/api/store-rooms", KEYS);
+  const createBin = useCreateMutation("/api/bins", KEYS);
+  const deleteBin = useDeleteMutation("/api/bins", KEYS);
+
+  const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? id;
+  const summary = useMemo(() => rooms.map((room) => {
+    const held = stockRows.filter((r) => r.storeRoomId === room.id);
+    const low = held.filter((r) => r.minStock > 0 && r.stock < r.minStock);
+    const out = held.filter((r) => r.stock <= 0);
+    const value = held.reduce((n, r) => n + r.stock * Number(partById.get(r.partId)?.unitCost ?? 0), 0);
+    return { room, held, low, out, value, bins: bins.filter((b) => b.storeRoomId === room.id) };
+  }), [rooms, stockRows, bins, partById]);
+
+  const shown = summary.filter(({ room, held, bins: roomBins }) =>
+    (siteId === ALL || room.siteId === siteId) &&
+    (!q.trim() || matchesSearch(q, room.id, room.name, siteName(room.siteId), ...roomBins.map((b) => b.id),
+      ...held.map((r) => `${r.partId} ${partById.get(r.partId)?.name ?? ""}`))));
+
+  const totals = {
+    rooms: shown.length,
+    parts: new Set(shown.flatMap((s) => s.held.map((r) => r.partId))).size,
+    low: shown.reduce((n, s) => n + s.low.length, 0),
+    value: shown.reduce((n, s) => n + s.value, 0),
+  };
+  const fail = (title: string) => (err: unknown) => toast({ title, description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+
+  const saveRoom = async () => {
+    if (!roomForm) return;
+    const body = { name: roomForm.name.trim(), siteId: roomForm.siteId };
+    if (!body.name || !body.siteId || (roomForm.mode === "new" && !roomForm.id.trim())) return toast({ title: "Fill in the ID, name and site", variant: "destructive" });
+    try {
+      if (roomForm.mode === "new") await createRoom.mutateAsync({ id: roomForm.id.trim(), ...body });
+      else await updateRoom.mutateAsync({ id: roomForm.id, data: body });
+      toast({ title: roomForm.mode === "new" ? "Store room added" : "Store room saved" });
+      setRoomForm(null);
+    } catch (err) { fail("Couldn't save the store room")(err); }
+  };
+  const saveBin = async () => {
+    if (!binForm?.id.trim()) return toast({ title: "Enter a bin ID", variant: "destructive" });
+    try {
+      await createBin.mutateAsync({ id: binForm.id.trim(), storeRoomId: binForm.storeRoomId, description: binForm.description.trim() || null });
+      toast({ title: `Bin ${binForm.id.trim()} added` });
+      setBinForm(null);
+    } catch (err) { fail("Couldn't add the bin")(err); }
+  };
+  const removeRoom = async (room: StoreRoom) => {
+    if (!window.confirm(`Delete store room ${room.name}? Its bins must be empty of stock.`)) return;
+    try { await deleteRoom.mutateAsync(room.id); toast({ title: "Store room deleted" }); } catch (err) { fail("Couldn't delete the store room")(err); }
+  };
+  const removeBin = async (bin: Bin) => {
+    if (!window.confirm(`Delete bin ${bin.id}?`)) return;
+    try { await deleteBin.mutateAsync(bin.id); toast({ title: "Bin deleted" }); } catch (err) { fail("Couldn't delete the bin")(err); }
+  };
+
+  return (
+    <Layout>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Store rooms</h1>
+          <p className="text-muted-foreground mt-1">Where spares are kept. Each store room has its own bins and its own stock, minimum and reorder quantity for every part held there.</p>
+        </div>
+        <Button onClick={() => setRoomForm({ mode: "new", id: "", name: "", siteId: siteId !== ALL ? siteId : sites[0]?.id ?? "" })} data-testid="button-new-store-room">
+          <Plus /> New store room
+        </Button>
+      </div>
+
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        {[["Store rooms", totals.rooms], ["Parts kept", totals.parts], ["Below minimum", totals.low], ["Stock value", `£${Math.round(totals.value).toLocaleString("en-GB")}`]].map(([label, value]) => (
+          <Card key={label as string}><CardContent className="p-4">
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className={cn("text-2xl font-bold", label === "Below minimum" && Number(value) > 0 && "text-red-600")}>{value}</p>
+          </CardContent></Card>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input className="pl-9" placeholder="Search store rooms, bins or parts…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-search-store-rooms" />
+        </div>
+        {sites.length > 1 && (
+          <Select value={siteId} onValueChange={setSiteId}>
+            <SelectTrigger className="w-48" aria-label="Site"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All sites</SelectItem>
+              {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-16"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+      ) : shown.length === 0 ? (
+        <Card><CardContent className="py-14 text-center text-muted-foreground">
+          {rooms.length === 0 ? "No store rooms yet. Add one to start keeping stock by store room." : "No store rooms match."}
+        </CardContent></Card>
+      ) : (
+        <div className="space-y-4">
+          {shown.map(({ room, held, low, out, value, bins: roomBins }) => {
+            const expanded = open[room.id] ?? (q.trim() !== "");
+            const sorted = [...held].sort((a, b) => Number(b.minStock > 0 && b.stock < b.minStock) - Number(a.minStock > 0 && a.stock < a.minStock) || a.partId.localeCompare(b.partId));
+            return (
+              <Card key={room.id} data-testid={`card-store-room-${room.id}`}>
+                <CardContent className="p-0">
+                  <div className="flex flex-wrap items-center gap-4 p-4">
+                    <button type="button" className="flex items-center gap-3 min-w-0 flex-1 text-left" aria-expanded={expanded}
+                      onClick={() => setOpen((x) => ({ ...x, [room.id]: !expanded }))}>
+                      {expanded ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+                      <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground shrink-0"><Warehouse className="size-5" /></span>
+                      <span className="min-w-0">
+                        <span className="block font-semibold truncate">{room.name}</span>
+                        <span className="block text-xs text-muted-foreground"><span className="font-mono">{room.id}</span> · {siteName(room.siteId)}</span>
+                      </span>
+                    </button>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <Badge variant="outline">{roomBins.length} bin{roomBins.length === 1 ? "" : "s"}</Badge>
+                      <Badge variant="outline">{held.length} part{held.length === 1 ? "" : "s"}</Badge>
+                      {low.length > 0 && <Badge variant="destructive" className="gap-1"><AlertTriangle className="size-3" />{low.length} below min</Badge>}
+                      {out.length > 0 && <Badge variant="outline" className="border-red-300 text-red-700">{out.length} out</Badge>}
+                      <Badge variant="outline">£{Math.round(value).toLocaleString("en-GB")}</Badge>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="outline" onClick={() => setBinForm({ storeRoomId: room.id, id: "", description: "" })}><Plus /> Bin</Button>
+                      <Button size="icon" variant="ghost" aria-label={`Edit ${room.name}`} onClick={() => setRoomForm({ mode: "edit", id: room.id, name: room.name, siteId: room.siteId })}><Pencil /></Button>
+                      {canDelete && <Button size="icon" variant="ghost" aria-label={`Delete ${room.name}`} onClick={() => removeRoom(room)}><Trash2 /></Button>}
+                    </div>
+                  </div>
+                  {expanded && (
+                    <div className="border-t">
+                      {roomBins.length > 0 && (
+                        <div className="flex flex-wrap gap-2 px-4 py-3 border-b bg-muted/30">
+                          <span className="text-xs font-semibold text-muted-foreground mr-1 self-center">Bins</span>
+                          {roomBins.map((b) => {
+                            const inBin = held.filter((r) => r.binId === b.id).length;
+                            return (
+                              <span key={b.id} className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs">
+                                <span className="font-mono font-semibold">{b.id}</span>
+                                {b.description && <span className="text-muted-foreground">{b.description}</span>}
+                                <span className="text-muted-foreground">· {inBin}</span>
+                                {canDelete && (
+                                  <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Delete bin ${b.id}`} onClick={() => removeBin(b)}>
+                                    <Trash2 className="size-3" />
+                                  </button>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {sorted.length === 0 ? (
+                        <p className="p-6 text-sm text-center text-muted-foreground">
+                          No parts kept here yet. On <Link href="/inventory" className="text-primary underline">Inventory</Link>, open a part's menu → Store rooms… to add it, or book in a delivery to this store room.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Part</TableHead>
+                                <TableHead>Name</TableHead>
+                                <TableHead>Bin</TableHead>
+                                <TableHead className="text-right">In stock</TableHead>
+                                <TableHead className="text-right">Minimum</TableHead>
+                                <TableHead className="text-right">Reorder qty</TableHead>
+                                <TableHead>Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {sorted.map((r) => {
+                                const part = partById.get(r.partId);
+                                const isLow = r.minStock > 0 && r.stock < r.minStock;
+                                const others = stockRows.filter((x) => x.partId === r.partId && x.storeRoomId !== room.id);
+                                return (
+                                  <Fragment key={r.partId}>
+                                    <TableRow>
+                                      <TableCell className="font-mono text-xs">{r.partId}</TableCell>
+                                      <TableCell className="font-medium">
+                                        {part?.name ?? r.partId}
+                                        {others.length > 0 && (
+                                          <div className="text-[11px] text-muted-foreground">Also in {others.map((o) => `${o.storeRoomName} (${o.stock})`).join(", ")}</div>
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="font-mono text-xs">{r.binId ?? "—"}</TableCell>
+                                      <TableCell className={cn("text-right font-semibold", isLow && "text-red-600")}>{r.stock} {part?.unit}</TableCell>
+                                      <TableCell className="text-right">{r.minStock || "—"}</TableCell>
+                                      <TableCell className="text-right">{r.reorderQty ?? part?.reorderQty ?? "—"}</TableCell>
+                                      <TableCell>
+                                        {r.stock <= 0 ? <Badge variant="destructive">Out of stock</Badge>
+                                          : isLow ? <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">Below minimum</Badge>
+                                          : <Badge variant="outline" className="border-green-200 bg-green-50 text-green-700">OK</Badge>}
+                                      </TableCell>
+                                    </TableRow>
+                                  </Fragment>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={!!roomForm} onOpenChange={(o) => { if (!o) setRoomForm(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{roomForm?.mode === "new" ? "New store room" : `Edit ${roomForm?.name}`}</DialogTitle>
+            <DialogDescription>A store room belongs to a site and holds bins.</DialogDescription>
+          </DialogHeader>
+          {roomForm && (
+            <div className="grid gap-4 py-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="room-id">Store room ID</Label>
+                <Input id="room-id" value={roomForm.id} disabled={roomForm.mode === "edit"} placeholder="e.g. STORE-A" onChange={(e) => setRoomForm({ ...roomForm, id: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="room-name">Name</Label>
+                <Input id="room-name" value={roomForm.name} placeholder="e.g. Main stores" onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Site</Label>
+                <Select value={roomForm.siteId} onValueChange={(v) => setRoomForm({ ...roomForm, siteId: v })}>
+                  <SelectTrigger><SelectValue placeholder="Choose a site" /></SelectTrigger>
+                  <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
+                </Select>
+                {sites.length === 0 && <p className="text-xs text-muted-foreground">Add a site first, on <Link href="/locations" className="underline">Locations</Link>.</p>}
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRoomForm(null)}>Cancel</Button>
+            <Button onClick={saveRoom} disabled={createRoom.isPending || updateRoom.isPending}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!binForm} onOpenChange={(o) => { if (!o) setBinForm(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add a bin to {rooms.find((r) => r.id === binForm?.storeRoomId)?.name}</DialogTitle>
+            <DialogDescription>Bins belong to one store room.</DialogDescription>
+          </DialogHeader>
+          {binForm && (
+            <div className="grid gap-4 py-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="bin-id">Bin ID</Label>
+                <Input id="bin-id" value={binForm.id} placeholder="e.g. A-01-03" onChange={(e) => setBinForm({ ...binForm, id: e.target.value })} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="bin-desc">Description (optional)</Label>
+                <Input id="bin-desc" value={binForm.description} placeholder="e.g. Aisle A, shelf 3" onChange={(e) => setBinForm({ ...binForm, description: e.target.value })} />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBinForm(null)}>Cancel</Button>
+            <Button onClick={saveBin} disabled={createBin.isPending}>Add bin</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Layout>
+  );
+}

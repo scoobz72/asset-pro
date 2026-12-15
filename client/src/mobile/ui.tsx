@@ -51,7 +51,7 @@ export function useTimerSeconds(t: Timer) {
 }
 
 export function refreshMobile(...extra: string[]) {
-  for (const key of ["/api/me/today", "/api/me/timer", "/api/jobs", "/api/inventory", "/api/transactions",
+  for (const key of ["/api/me/today", "/api/me/timer", "/api/jobs", "/api/inventory", "/api/part-stock", "/api/transactions",
     "/api/audits", "/api/maintenance-requests", "/api/dashboard/summary", "/api/calendar", "/api/reports/kpis", ...extra]) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }

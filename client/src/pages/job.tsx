@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentUser, PRIVILEGED_ROLES } from "@/hooks/use-auth";
-import { useInventory, useUsers } from "@/hooks/use-data";
+import { useInventory, useUsers, usePartStock } from "@/hooks/use-data";
+import { StoreRoomPicker } from "@/components/StoreRoomPicker";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { HOME_CURRENCY, JOB_TYPES, JOB_TYPE_LABELS, JOB_PRIORITIES, formatMoney } from "@shared/constants";
@@ -43,7 +44,7 @@ type JobRecord = {
 };
 
 function refresh(id: string) {
-  for (const key of ["/api/jobs", "/api/inventory", "/api/transactions", "/api/dashboard/summary", "/api/calendar", "/api/reports/kpis"]) {
+  for (const key of ["/api/jobs", "/api/inventory", "/api/part-stock", "/api/transactions", "/api/dashboard/summary", "/api/calendar", "/api/reports/kpis"]) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
   queryClient.invalidateQueries({ queryKey: ["/api/jobs", encodeURIComponent(id), "record"] });
@@ -168,6 +169,12 @@ function PartsCard({ job }: { job: JobRecord }) {
   const [qty, setQty] = useState("1");
   const { busy, run } = useAction();
   const part = (inventory as any[]).find((p) => p.id === partId);
+  const { data: stockRows = [] } = usePartStock();
+  const held = stockRows.filter((r) => r.partId === partId);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  // Issue from the chosen store room (or the part's only one); its stock is the limit.
+  const room = held.length === 1 ? held[0] : held.find((r) => r.storeRoomId === roomId);
+  const available = room ? room.stock : part?.stock ?? 0;
 
   // Net quantity per part on this job (issues minus returns), for "Return" buttons.
   const net = useMemo(() => {
@@ -182,8 +189,8 @@ function PartsCard({ job }: { job: JobRecord }) {
     return m;
   }, [job.parts]);
 
-  const move = (type: "Job Issue" | "Return to Stores", id: string, quantity: number) => run(
-    () => apiRequest("POST", "/api/stock/movements", { partId: id, type, quantity, jobId: job.id }),
+  const move = (type: "Job Issue" | "Return to Stores", id: string, quantity: number, storeRoomId?: string | null) => run(
+    () => apiRequest("POST", "/api/stock/movements", { partId: id, type, quantity, jobId: job.id, storeRoomId: storeRoomId || undefined }),
     type === "Job Issue" ? "Part issued to job" : "Part returned to stores",
   ).then((ok) => { if (ok) { refresh(job.id); setQty("1"); } return ok; });
 
@@ -192,7 +199,7 @@ function PartsCard({ job }: { job: JobRecord }) {
       <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Package className="size-4" /> Parts used</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="flex gap-2">
-          <Select value={partId} onValueChange={setPartId}>
+          <Select value={partId} onValueChange={(v) => { setPartId(v); setRoomId(null); }}>
             <SelectTrigger className="h-9 flex-1" data-testid="select-job-part"><SelectValue placeholder="Issue a part from stores…" /></SelectTrigger>
             <SelectContent>
               {(inventory as any[]).map((p) => (
@@ -201,12 +208,15 @@ function PartsCard({ job }: { job: JobRecord }) {
             </SelectContent>
           </Select>
           <Input className="h-9 w-20" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
-          <Button className="h-9" disabled={busy || !partId || !(Number(qty) > 0) || (part && Number(qty) > part.stock)}
-            onClick={() => move("Job Issue", partId, parseInt(qty, 10))} data-testid="button-issue-part">
+          <Button className="h-9" disabled={busy || !partId || !(Number(qty) > 0) || (part && Number(qty) > available) || (held.length > 1 && !room)}
+            onClick={() => move("Job Issue", partId, parseInt(qty, 10), room?.storeRoomId)} data-testid="button-issue-part">
             <Plus className="size-4" /><span className="ml-1">Issue</span>
           </Button>
         </div>
-        {part && Number(qty) > part.stock && <p className="text-xs text-destructive">Only {part.stock} {part.unit} in stock.</p>}
+        {held.length > 1 && (
+          <StoreRoomPicker rooms={held} value={roomId} onChange={setRoomId} label="Issue from" unit={part?.unit} testId="select-job-part-room" />
+        )}
+        {part && (held.length <= 1 || room) && Number(qty) > available && <p className="text-xs text-destructive">Only {available} {part.unit} in stock{room && held.length > 1 ? ` in ${room.storeRoomName}` : ""}.</p>}
         <div className="border rounded-md overflow-x-auto">
           <Table>
             <TableHeader>
