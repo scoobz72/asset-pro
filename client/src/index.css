@@ -66,8 +66,8 @@
 }
 
 :root {
-  /* CMMSHub style B (light and airy): white sidebar with navy pill, pale page, soft white cards, orange accents. */
-  --background: 225 43% 98%;      /* #F8F9FC */
+  /* CMMSHub style C (bold header): navy top bar and title band, white sidebar, crisp white cards, orange accents. */
+  --background: 220 27% 96%;      /* #F2F4F8 */
   --foreground: 225 37% 16%;      /* #1A2238 */
 
   --card: 0 0% 100%;
@@ -215,4 +215,34 @@
 }
 .po-print {
   page: po;
+}
+
+
+/* ---------------------------------------------------------------- style C: navy top bar and title band */
+/* Rules skip anything inside its own white surface (search results, cards, inputs), via :not(... *). */
+@media screen {
+  .app-topbar { background: #1E2B5F; color: #fff; border-color: #1E2B5F; }
+  .dark .app-topbar { background: #111A3D; border-color: #111A3D; }
+  .app-topbar button[data-variant="ghost"]:not(:is(.bg-popover, .bg-card) *) { color: #fff; }
+  .app-topbar button[data-variant="ghost"]:not(:is(.bg-popover, .bg-card) *):hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+  .app-topbar .text-muted-foreground:not(:is(.bg-popover, .bg-card) *) { color: rgb(255 255 255 / 0.72); }
+  .app-topbar input {
+    background: rgb(255 255 255 / 0.1) !important; color: #fff;
+    border: 1px solid rgb(255 255 255 / 0.2) !important;
+  }
+  .app-topbar input::placeholder { color: rgb(255 255 255 / 0.6); }
+  .app-topbar svg.lucide-search { color: rgb(255 255 255 / 0.7); }
+
+  /* The first block of each page (title, description, page buttons) sits on the navy band. */
+  .page-band { background: #1E2B5F; }
+  .dark .page-band { background: #111A3D; }
+  [data-band-head] :is(h1, h2, h3, label):not(:is(.bg-card, .bg-popover, .bg-background) *) { color: #fff; }
+  [data-band-head] :is(p, .text-muted-foreground):not(:is(.bg-card, .bg-popover, .bg-background, button) *) { color: #C9D0E6; }
+  [data-band-head] button[data-variant="default"] { background: #fff; color: #1E2B5F; border-color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
+  [data-band-head] button[data-variant="default"]:hover { background: #EEF1F8; }
+  [data-band-head] button[data-variant="outline"] { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.3); box-shadow: none; }
+  [data-band-head] button[data-variant="outline"]:hover { background: rgb(255 255 255 / 0.2); }
+  [data-band-head] button:is([data-variant="ghost"], [data-variant="link"]) { color: #fff; }
+  [data-band-head] button[data-variant="ghost"]:hover { background: rgb(255 255 255 / 0.1); }
+  [data-band-head] a:not([data-variant]):not(:is(.bg-card, .bg-popover) *) { color: #fff; }
 }

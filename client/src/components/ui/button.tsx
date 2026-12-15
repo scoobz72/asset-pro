@@ -5,11 +5,11 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 /**
- * CMMSHub buttons (style B): pill-shaped, with a soft shadow on solid buttons, a clear hover,
+ * CMMSHub buttons (style C): crisp rounded corners, with a soft shadow on solid buttons, a clear hover,
  * a slight press, and an orange focus ring for keyboard users.
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-semibold select-none " +
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold select-none " +
   "transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:translate-y-px " +
   "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 " +
   "disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -32,9 +32,9 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline dark:text-brand",
       },
       size: {
-        default: "min-h-9 px-5 py-2",
-        sm: "min-h-8 px-3.5 text-xs",
-        lg: "min-h-11 px-7 text-base",
+        default: "min-h-9 px-4 py-2",
+        sm: "min-h-8 rounded-md px-3 text-xs",
+        lg: "min-h-11 px-6 text-base",
         icon: "h-9 w-9",
       },
     },
@@ -57,6 +57,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
+        data-variant={variant ?? "default"}
         ref={ref}
         {...props}
       />

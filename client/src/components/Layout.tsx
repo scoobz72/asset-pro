@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { LogoMark } from "@/components/Logo";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -71,6 +71,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     : baseNavigation;
   const initials = (currentUser?.name || "").split(" ").map((n) => n[0]).join("").slice(0, 2);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { contentRef, bandHeight } = usePageBand(location);
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -81,7 +82,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-border/60 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/75 flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 print:hidden">
+        <header className="app-topbar h-16 border-b flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 print:hidden">
           <div className="flex items-center gap-4">
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
@@ -126,8 +127,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 bg-background print:overflow-visible print:p-0 print:bg-white">
-          <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
+        <main className="relative flex-1 overflow-auto p-4 md:p-6 lg:p-8 bg-background print:overflow-visible print:p-0 print:bg-white">
+          {bandHeight > 0 && <div aria-hidden className="page-band absolute inset-x-0 top-0 print:hidden" style={{ height: bandHeight }} />}
+          <div ref={contentRef} className="relative max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
             {children}
           </div>
         </main>
@@ -138,33 +140,76 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
 type NavItem = { name: string; href: string; icon: ComponentType<{ className?: string }> };
 
-/** Light sidebar (style B): CMMSHub brand, the customer's logo and name, then the menu (navy pill on the current page). */
+/**
+ * Style C's navy band behind the top of each page: it covers the page's first visible block
+ * (title, description, page buttons), which is marked `data-band-head` so its text turns white.
+ * No band when that first block is a card or panel (it has its own background), or is too tall
+ * to be a title area, so content never ends up dark-on-navy.
+ */
+function usePageBand(location: string) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [bandHeight, setBandHeight] = useState(0);
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    let head: HTMLElement | null = null;
+    const measure = () => {
+      const first = Array.from(content.children).find((c) => (c as HTMLElement).offsetParent !== null) as HTMLElement | undefined;
+      if (head && head !== first) head.removeAttribute("data-band-head");
+      head = first ?? null;
+      if (!first) return setBandHeight(0);
+      const bg = getComputedStyle(first).backgroundColor;
+      const transparent = bg === "transparent" || bg === "rgba(0, 0, 0, 0)";
+      if (!transparent || first.offsetHeight > 220) {
+        first.removeAttribute("data-band-head");
+        return setBandHeight(0);
+      }
+      first.setAttribute("data-band-head", "");
+      const main = content.parentElement!;
+      const top = first.getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop;
+      setBandHeight(Math.round(top + 24));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(content);
+    const mo = new MutationObserver(measure);
+    mo.observe(content, { childList: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect(); mo.disconnect(); window.removeEventListener("resize", measure);
+      head?.removeAttribute("data-band-head");
+    };
+  }, [location]);
+  return { contentRef, bandHeight };
+}
+
+/** White sidebar (style C): CMMSHub brand, the customer's logo and name, then the menu (orange-tinted current page with an orange marker). */
 function SidebarContent({ navigation, location, companyName, onNavigate }: {
   navigation: NavItem[]; location: string; companyName: string; onNavigate?: () => void;
 }) {
   const isActive = (href: string) => (href === "/" ? location === "/" : location === href || location.startsWith(href + "/"));
   const itemCls = (active: boolean) => cn(
-    "group flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm transition-colors",
+    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors",
     "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
     active
-      ? "bg-primary text-primary-foreground font-semibold shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.45)]"
+      ? "bg-[#FFF3E6] text-[#1E2B5F] font-semibold shadow-[inset_3px_0_0_#F28C28] dark:bg-brand/15 dark:text-white"
       : "text-sidebar-foreground font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
   );
-  const iconCls = (active: boolean) => cn("size-[18px] shrink-0", active ? "text-brand dark:text-primary-foreground" : "text-muted-foreground group-hover:text-sidebar-accent-foreground");
+  const iconCls = (active: boolean) => cn("size-[18px] shrink-0", active ? "text-brand" : "text-muted-foreground group-hover:text-sidebar-accent-foreground");
   return (
     <>
       <div className="px-5 pt-5 pb-4 flex items-center gap-2.5">
         <LogoMark className="size-8 text-[#1E2B5F] dark:text-white" />
         <span className="text-lg font-extrabold tracking-tight text-[#1E2B5F] dark:text-white" aria-label="CMMSHub">CMMS<span className="text-brand">HUB</span></span>
       </div>
-      <div className="mx-3 mb-2 flex items-center gap-3 rounded-2xl bg-muted p-2.5" data-testid="sidebar-company">
+      <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-muted p-2.5" data-testid="sidebar-company">
         <CompanyLogo className="size-10 shadow-sm" />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-foreground">{companyName}</p>
           <p className="text-[11px] text-muted-foreground">Maintenance</p>
         </div>
       </div>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 space-y-0.5">
         {navigation.map((item) => {
           const active = isActive(item.href);
           return (
@@ -177,7 +222,7 @@ function SidebarContent({ navigation, location, companyName, onNavigate }: {
           );
         })}
       </nav>
-      <div className="p-3 border-t border-sidebar-border space-y-1">
+      <div className="p-3 border-t border-sidebar-border space-y-0.5">
         <Link href="/m">
           <a className={itemCls(false)} onClick={onNavigate}><Smartphone className={iconCls(false)} />Mobile app</a>
         </Link>
