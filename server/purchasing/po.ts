@@ -127,10 +127,25 @@ async function validateLines(tx: Tx, companyId: number, lines: PoDraftInput["lin
   });
 }
 
+/** New suppliers can't be used on a PO until a Procurement user has approved them. */
+function assertSupplierApproved(supplier: { id: string; name: string; status: string; rejectionReason?: string | null }) {
+  if (supplier.status === "Approved") return;
+  throw new PoError(supplier.status === "Rejected"
+    ? `Supplier ${supplier.name} was rejected${supplier.rejectionReason ? ` (${supplier.rejectionReason})` : ""} and can't be used on a PO`
+    : `Supplier ${supplier.name} is awaiting approval by Procurement and can't be used on a PO yet`, 409);
+}
+
+async function supplierOfPo(tx: Tx, companyId: number, supplierId: string | null) {
+  if (!supplierId) return;
+  const [supplier] = await tx.select().from(suppliers).where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, supplierId)));
+  if (supplier) assertSupplierApproved(supplier);
+}
+
 async function draftFields(tx: Tx, companyId: number, input: PoDraftInput) {
   const [supplier] = await tx.select().from(suppliers)
     .where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, input.supplierId)));
   if (!supplier) throw new PoError(`Supplier ${input.supplierId} not found`, 404);
+  assertSupplierApproved(supplier);
   if (input.jobId) {
     const [job] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.companyId, companyId), eq(jobs.id, input.jobId)));
     if (!job) throw new PoError(`Job ${input.jobId} not found`, 404);
@@ -265,6 +280,7 @@ export function runAction(companyId: number, id: string, action: Exclude<PoActio
     switch (action) {
       case "submit": {
         mustManage(po, actor);
+        await supplierOfPo(tx, companyId, po.supplierId);
         const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(purchaseOrderLines)
           .where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, id)));
         if (Number(n) === 0) throw new PoError("Add at least one line before submitting.");
@@ -290,6 +306,7 @@ export function runAction(companyId: number, id: string, action: Exclude<PoActio
         const problem = checkApprover({ approverId: actor.id, approverRole: actor.role, approverLimit: approver?.limit ?? null, createdById: po.createdById, totalHome: po.totalHome });
         if (problem) throw new PoError(problem, 403);
         if (action === "approve") {
+          await supplierOfPo(tx, companyId, po.supplierId);
           await tx.update(purchaseOrders).set({ status: "Approved", approvedById: actor.id, approvedAt: new Date() }).where(where);
           await logEvent(tx, companyId, id, actor, "Approved", note ?? formatMoney(po.totalHome, HOME_CURRENCY));
         } else {
@@ -677,7 +694,7 @@ export async function reorderSuggestions(companyId: number) {
       storeRoomId: need.storeRoomId, storeRoomName: need.storeRoomName,
       stock: need.stock, onOrder: ordered, minStock: need.minStock, reorderQty: need.reorderQty,
       suggestedQty: suggestedQuantity({ stock: need.stock, onOrder: ordered, minStock: need.minStock, reorderQty: need.reorderQty }),
-      supplierId: supplier?.id ?? null, supplierName: supplier?.name ?? null, currency,
+      supplierId: supplier?.id ?? null, supplierName: supplier?.name ?? null, supplierStatus: supplier?.status ?? null, currency,
       unitCostHome: homeCost,
       /** Price in the supplier's currency (home cost converted at today's rate), if known. */
       unitPrice: homeCost === null ? null : q ? Math.round((homeCost / q.rate) * 10000) / 10000 : null,
@@ -698,6 +715,12 @@ export function createFromReorder(companyId: number, items: { partId: string; qu
     if (missing.length) throw new PoError(`Part(s) not found: ${missing.join(", ")}`);
     const noSupplier = parts.filter((p) => !p.primarySupplierId).map((p) => p.id);
     if (noSupplier.length) throw new PoError(`Set a primary supplier first for: ${noSupplier.join(", ")}`);
+    const supplierIds = Array.from(new Set(parts.map((p) => p.primarySupplierId!)));
+    const notApproved = await tx.select({ name: suppliers.name, status: suppliers.status }).from(suppliers)
+      .where(and(eq(suppliers.companyId, companyId), inArray(suppliers.id, supplierIds), sql`${suppliers.status} <> 'Approved'`));
+    if (notApproved.length) {
+      throw new PoError(`These suppliers aren't approved yet, so no PO can be raised to them: ${notApproved.map((s) => `${s.name} (${s.status})`).join(", ")}`, 409);
+    }
 
     const groups = new Map<string, { partId: string; quantity: number; storeRoomId?: string | null }[]>();
     for (const item of items) {

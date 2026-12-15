@@ -304,6 +304,11 @@ export function isAdmin(user: Express.User | undefined): boolean {
   return !!user && (ADMIN_ROLES as readonly string[]).includes(user.role);
 }
 
+/** May approve or reject suppliers: users with the Procurement permission, and Admins. */
+export function canProcure(user: Express.User | undefined): boolean {
+  return !!user && (user.procurement === true || isAdmin(user));
+}
+
 /** Restricts a route to Admins (people management: users, roles, approval limits). */
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (!req.isAuthenticated() || !req.user) {

@@ -120,6 +120,11 @@ async function applyPlan(tx: Tx, plan: ImportPlan, companyId: number, importer: 
       const { parentAssetId: _deferred, stock: _stock, ...values } = o.values;
       if (t === "assets") return { ...values, companyId };
       if (t === "parts") return { ...values, stock: 0, companyId };
+      if (t === "suppliers") {
+        return importer.canApproveSuppliers
+          ? { ...o.values, companyId, status: "Approved", createdBy: importer.name, approvedBy: importer.name, approvedAt: new Date() }
+          : { ...o.values, companyId, status: "Pending", createdBy: importer.name };
+      }
       return { ...o.values, companyId };
     });
     await insertBatched(tx, table, inserts);

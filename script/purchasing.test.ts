@@ -115,7 +115,7 @@ test("PO lifecycle in a foreign currency, end to end (throwaway company, deleted
     const [boss] = await db.insert(s.users).values({ companyId: c, name: "Boss", role: "Manager", poApprovalLimit: "999999999999.99" }).returning();
     const [boss2] = await db.insert(s.users).values({ companyId: c, name: "Boss 2", role: "Admin", poApprovalLimit: "999999999999.99" }).returning();
     const [small] = await db.insert(s.users).values({ companyId: c, name: "Small", role: "Lead", poApprovalLimit: "50.00" }).returning();
-    await db.insert(s.suppliers).values({ companyId: c, id: "SUP-DE", name: "German OEM", currency: "EUR" });
+    await db.insert(s.suppliers).values({ companyId: c, id: "SUP-DE", name: "German OEM", currency: "EUR", status: "Approved" });
     await db.insert(s.inventory).values({ companyId: c, id: "P1", name: "Seal", category: "Seals", unit: "pcs", stock: 0, minStock: 5, reorderQty: 10, primarySupplierId: "SUP-DE" });
     const B = { id: buyer.id, name: "Buyer", role: "Technician" };
     const M = { id: boss.id, name: "Boss", role: "Manager" };

@@ -43,6 +43,11 @@ export type NewAccessRequest = {
   earlyAccess?: boolean; updatesConsent?: boolean;
 };
 
+/** Approval fields the API sets itself (never taken from the request body). */
+export type SupplierMeta = {
+  status?: string; createdBy?: string | null; approvedBy?: string | null; approvedAt?: Date | null; rejectionReason?: string | null;
+};
+
 export interface IStorage {
   getUsers(companyId: number): Promise<PublicUser[]>;
   getUser(id: number): Promise<PublicUser | undefined>;
@@ -88,7 +93,8 @@ export interface IStorage {
   deleteInventoryItem(companyId: number, id: string): Promise<void>;
 
   getSuppliers(companyId: number): Promise<Supplier[]>;
-  createSupplier(companyId: number, supplier: InsertSupplier): Promise<Supplier>;
+  createSupplier(companyId: number, supplier: InsertSupplier, meta?: SupplierMeta): Promise<Supplier>;
+  setSupplierStatus(companyId: number, id: string, meta: SupplierMeta): Promise<Supplier | undefined>;
   updateSupplier(companyId: number, id: string, data: Partial<InsertSupplier>): Promise<Supplier | undefined>;
   deleteSupplier(companyId: number, id: string): Promise<void>;
 
@@ -140,6 +146,7 @@ const publicUserColumns = {
   poApprovalLimit: users.poApprovalLimit,
   hourlyRate: users.hourlyRate,
   reportDesigner: users.reportDesigner,
+  procurement: users.procurement,
   companyId: users.companyId,
 };
 
@@ -310,8 +317,12 @@ export class DatabaseStorage implements IStorage {
   async getSuppliers(companyId: number): Promise<Supplier[]> {
     return db.select().from(suppliers).where(eq(suppliers.companyId, companyId));
   }
-  async createSupplier(companyId: number, supplier: InsertSupplier): Promise<Supplier> {
-    const [s] = await db.insert(suppliers).values({ ...supplier, companyId }).returning();
+  async createSupplier(companyId: number, supplier: InsertSupplier, meta: SupplierMeta = {}): Promise<Supplier> {
+    const [s] = await db.insert(suppliers).values({ ...supplier, ...meta, companyId }).returning();
+    return s;
+  }
+  async setSupplierStatus(companyId: number, id: string, meta: SupplierMeta): Promise<Supplier | undefined> {
+    const [s] = await db.update(suppliers).set(meta).where(and(eq(suppliers.companyId, companyId), eq(suppliers.id, id))).returning();
     return s;
   }
   async updateSupplier(companyId: number, id: string, data: Partial<InsertSupplier>): Promise<Supplier | undefined> {

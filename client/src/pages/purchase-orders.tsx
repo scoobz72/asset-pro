@@ -33,7 +33,7 @@ type Suggestion = {
   partId: string; name: string; unit: string; stock: number; onOrder: number; minStock: number; reorderQty: number | null;
   /** Suggestions are per store room for parts kept in store rooms. */
   storeRoomId: string | null; storeRoomName: string | null;
-  suggestedQty: number; supplierId: string | null; supplierName: string | null; currency: string;
+  suggestedQty: number; supplierId: string | null; supplierName: string | null; supplierStatus: string | null; currency: string;
   unitCostHome: number | null; unitPrice: number | null; leadTime: number | null;
 };
 
@@ -45,7 +45,9 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
   const [saving, setSaving] = useState(false);
 
   const keyOf = (s: Suggestion) => `${s.partId}@${s.storeRoomId ?? ""}`;
-  const chosen = data.filter((s) => selected[keyOf(s)] ?? !!s.supplierId);
+  /** Only approved suppliers can be ordered from. */
+  const orderable = (s: Suggestion) => !!s.supplierId && s.supplierStatus === "Approved";
+  const chosen = data.filter((s) => orderable(s) && (selected[keyOf(s)] ?? true));
   const create = async () => {
     setSaving(true);
     try {
@@ -66,7 +68,9 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
   const groups = useMemo(() => {
     const m = new Map<string, Suggestion[]>();
     for (const s of data) {
-      const k = s.supplierName ? `${s.supplierName} · ${s.currency}` : "No primary supplier";
+      const k = s.supplierName
+        ? `${s.supplierName} · ${s.currency}${s.supplierStatus === "Pending" ? " (awaiting supplier approval, can't order yet)" : s.supplierStatus === "Rejected" ? " (supplier rejected)" : ""}`
+        : "No primary supplier";
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(s);
     }
@@ -109,11 +113,11 @@ function ReorderDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
                   <TableBody>
                     {items.map((s) => {
                       const k = keyOf(s);
-                      const checked = selected[k] ?? !!s.supplierId;
+                      const checked = orderable(s) && (selected[k] ?? true);
                       return (
                         <TableRow key={k}>
                           <TableCell>
-                            <Checkbox checked={checked} disabled={!s.supplierId} aria-label={`Order ${s.name}`}
+                            <Checkbox checked={checked} disabled={!orderable(s)} aria-label={`Order ${s.name}`}
                               onCheckedChange={(v) => setSelected((x) => ({ ...x, [k]: !!v }))} />
                           </TableCell>
                           <TableCell>

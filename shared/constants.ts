@@ -73,6 +73,9 @@ export function formatMoney(amount: number | string | null | undefined, currency
 }
 
 /** Purchase order statuses, in lifecycle order (docs/asset-stock-jobs-plan.md P.2). */
+export const SUPPLIER_STATUSES = ["Pending", "Approved", "Rejected"] as const;
+export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
+
 export const PO_STATUSES = [
   "Draft", "Pending Approval", "Approved", "Rejected", "Awaiting Delivery", "Partial Delivery", "Fully Delivered",
   "Closed", "Fully Invoiced", "Cancelled",
@@ -119,6 +122,7 @@ export const NOTIFY_KINDS = {
   team_daily: { label: "Team day recap", help: "Each weekday at 17:00: team utilisation, jobs completed, breakdowns, PPM done and overdue jobs.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
   stock_low: { label: "Low stock alerts", help: "Straight away when a part drops to its minimum stock or runs out.", roles: LEADS, defaultOn: LEADS, devices: "desktop" },
   cycle_count: { label: "Bins due a cycle count", help: "Mondays at 7:00: bins due or overdue for their inventory cycle check, by store room.", roles: LEADS, defaultOn: LEADS, devices: "all" },
+  supplier_approval: { label: "Suppliers awaiting approval", help: "Procurement only: when someone adds a new supplier that needs approving before it can be used.", roles: null, defaultOn: null, devices: "desktop" },
   stock_daily: { label: "Daily stock summary", help: "Each morning at 7:00: parts out of stock and at or below their minimum.", roles: null, defaultOn: LEADS, devices: "desktop" },
 } as const;
 export type NotifyKind = keyof typeof NOTIFY_KINDS;

@@ -44,6 +44,11 @@ import {
 } from "@/components/ui/dialog";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { useCurrentUser, canProcure } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CheckCircle2, XCircle, Hourglass } from "lucide-react";
 import type { Supplier } from "@shared/schema";
 
 function SupplierDialog({ 
@@ -211,11 +216,66 @@ function SupplierDialog({
   );
 }
 
+export function SupplierStatusBadge({ status, className = "" }: { status: string; className?: string }) {
+  if (status === "Approved") return <Badge className={`bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 ${className}`} variant="outline"><CheckCircle2 className="mr-1 size-3" />Approved</Badge>;
+  if (status === "Rejected") return <Badge className={`bg-red-100 text-red-800 border-red-200 hover:bg-red-100 ${className}`} variant="outline"><XCircle className="mr-1 size-3" />Rejected</Badge>;
+  return <Badge className={`bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 ${className}`} variant="outline"><Hourglass className="mr-1 size-3" />Awaiting approval</Badge>;
+}
+
+function RejectDialog({ supplier, onClose, onReject, busy }: { supplier: Supplier | null; onClose: () => void; onReject: (reason: string) => void; busy: boolean }) {
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog open={!!supplier} onOpenChange={(o) => { if (!o) { setReason(""); onClose(); } }}>
+      <DialogContent className="sm:max-w-[460px]">
+        <DialogHeader>
+          <DialogTitle>Reject {supplier?.name}?</DialogTitle>
+          <DialogDescription>The supplier can't be used on POs. Whoever added it can edit the details, which sends it back for approval.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="reject-reason">Reason</Label>
+          <Textarea id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Use the existing account with Brammer instead" data-testid="input-reject-reason" />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={!reason.trim() || busy} onClick={() => onReject(reason.trim())} data-testid="button-confirm-reject-supplier">Reject supplier</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const STATUS_TABS = ["All", "Pending", "Approved", "Rejected"] as const;
+
 export default function Suppliers() {
   const [searchTerm, setSearchTerm] = useSearchParam();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const { toast } = useToast();
+  const { data: me } = useCurrentUser();
+  const approver = canProcure(me);
+  const [statusTab, setStatusTab] = useState<(typeof STATUS_TABS)[number]>(() => {
+    const s = new URLSearchParams(window.location.search).get("status");
+    return (STATUS_TABS as readonly string[]).includes(s ?? "") ? (s as (typeof STATUS_TABS)[number]) : "All";
+  });
+  const [rejecting, setRejecting] = useState<Supplier | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const decide = async (supplier: Supplier, action: "approve" | "reject", reason?: string) => {
+    setBusy(true);
+    try {
+      await apiRequest("POST", `/api/suppliers/${encodeURIComponent(supplier.id)}/${action}`, reason ? { reason } : {});
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/suppliers"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/menu-counts"] }),
+      ]);
+      toast({ title: action === "approve" ? `${supplier.name} approved` : `${supplier.name} rejected`, description: action === "approve" ? "It can now be used on purchase orders." : undefined });
+      setRejecting(null);
+    } catch (err: any) {
+      toast({ title: "Couldn't update the supplier", description: err.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const { data: suppliersData, isLoading } = useSuppliers();
   const suppliersList: Supplier[] = Array.isArray(suppliersData) ? suppliersData : [];
@@ -224,9 +284,11 @@ export default function Suppliers() {
   const updateMutation = useUpdateMutation("/api/suppliers", ["/api/suppliers"]);
   const deleteMutation = useDeleteMutation("/api/suppliers", ["/api/suppliers"]);
 
+  const countOf = (s: string) => suppliersList.filter((x) => x.status === s).length;
   const filteredSuppliers = suppliersList.filter(sup =>
-    matchesSearch(searchTerm, sup.id, sup.name, sup.categories ?? [], sup.contactName, sup.email, sup.phone, sup.currency)
-  );
+    (statusTab === "All" || sup.status === statusTab) &&
+    matchesSearch(searchTerm, sup.id, sup.name, sup.categories ?? [], sup.contactName, sup.email, sup.phone, sup.currency, sup.status)
+  ).sort((a, b) => Number(a.status === "Approved") - Number(b.status === "Approved") || a.name.localeCompare(b.name));
 
   const handleAdd = () => {
     setEditingSupplier(null);
@@ -255,8 +317,10 @@ export default function Suppliers() {
       );
     } else {
       createMutation.mutate(data, {
-        onSuccess: () => {
-          toast({ title: "Supplier added successfully" });
+        onSuccess: (created: any) => {
+          toast(created?.status === "Approved"
+            ? { title: "Supplier added and approved" }
+            : { title: "Supplier added", description: "It's awaiting approval by Procurement and can't be used on POs until then." });
           setDialogOpen(false);
         },
         onError: (err: any) => {
@@ -292,7 +356,7 @@ export default function Suppliers() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight" data-testid="text-suppliers-title">Suppliers</h1>
-          <p className="text-muted-foreground mt-1">Manage vendor database and approved categories.</p>
+          <p className="text-muted-foreground mt-1">Anyone can add a supplier; it can be used on POs once Procurement approves it.</p>
         </div>
         <div className="flex gap-2">
           <Button onClick={handleAdd} data-testid="button-add-supplier">
@@ -302,8 +366,20 @@ export default function Suppliers() {
         </div>
       </div>
 
-      <div className="flex items-center py-4 gap-2">
-        <div className="relative max-w-sm flex-1">
+      <div className="flex flex-wrap items-center py-4 gap-3">
+        <Tabs value={statusTab} onValueChange={(v) => setStatusTab(v as (typeof STATUS_TABS)[number])}>
+          <TabsList>
+            {STATUS_TABS.map((t) => (
+              <TabsTrigger key={t} value={t} data-testid={`tab-supplier-status-${t.toLowerCase()}`}>
+                {t === "Pending" ? "Awaiting approval" : t}
+                {t !== "All" && countOf(t) > 0 && (
+                  <span className={`ml-1.5 rounded-full px-1.5 text-[11px] font-bold ${t === "Pending" ? "bg-[#F28C28] text-[#1E2B5F]" : "bg-muted text-muted-foreground"}`}>{countOf(t)}</span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="relative max-w-sm flex-1 min-w-[220px]">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input 
             placeholder="Search by name or category..." 
@@ -327,6 +403,7 @@ export default function Suppliers() {
                   <div>
                     <CardTitle className="text-lg font-bold leading-tight" data-testid={`text-supplier-name-${supplier.id}`}>{supplier.name}</CardTitle>
                     <CardDescription className="font-mono text-xs mt-0.5">{supplier.id}</CardDescription>
+                    <SupplierStatusBadge status={supplier.status} className="mt-1.5" />
                   </div>
                 </div>
                 
@@ -342,6 +419,14 @@ export default function Suppliers() {
                     <DropdownMenuItem onClick={() => handleEdit(supplier)} data-testid={`button-edit-supplier-${supplier.id}`}>
                       Edit Details
                     </DropdownMenuItem>
+                    {approver && supplier.status !== "Approved" && (
+                      <DropdownMenuItem onClick={() => decide(supplier, "approve")} data-testid={`menu-approve-supplier-${supplier.id}`}>Approve</DropdownMenuItem>
+                    )}
+                    {approver && supplier.status !== "Rejected" && (
+                      <DropdownMenuItem onClick={() => setRejecting(supplier)} data-testid={`menu-reject-supplier-${supplier.id}`}>
+                        {supplier.status === "Approved" ? "Withdraw approval…" : "Reject…"}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem 
                       onClick={() => handleDelete(supplier)} 
                       className="text-destructive"
@@ -354,6 +439,23 @@ export default function Suppliers() {
               </div>
             </CardHeader>
             <CardContent className="flex-1 pb-4 flex flex-col gap-4">
+              {supplier.status !== "Approved" && (
+                <div className={`rounded-md border p-2.5 text-sm ${supplier.status === "Rejected" ? "bg-red-50 border-red-200 text-red-900" : "bg-amber-50 border-amber-200 text-amber-900"}`}>
+                  {supplier.status === "Rejected"
+                    ? <>Rejected{supplier.approvedBy ? ` by ${supplier.approvedBy}` : ""}{supplier.rejectionReason ? `: ${supplier.rejectionReason}` : ""}. Edit the details to send it for approval again.</>
+                    : <>Added{supplier.createdBy ? ` by ${supplier.createdBy}` : ""}. Can't be used on POs until Procurement approves it.</>}
+                  {approver && supplier.status === "Pending" && (
+                    <div className="flex gap-2 mt-2">
+                      <Button size="sm" variant="brand" disabled={busy} onClick={() => decide(supplier, "approve")} data-testid={`button-approve-supplier-${supplier.id}`}>
+                        <CheckCircle2 className="mr-1.5 size-4" />Approve
+                      </Button>
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejecting(supplier)} data-testid={`button-reject-supplier-${supplier.id}`}>
+                        <XCircle className="mr-1.5 size-4" />Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="space-y-1">
                 <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center">
                   <Package className="mr-1.5 size-3.5" /> Approved Categories
@@ -417,6 +519,7 @@ export default function Suppliers() {
         supplier={editingSupplier}
         onSave={handleSave}
       />
+      <RejectDialog key={rejecting?.id ?? "none"} supplier={rejecting} onClose={() => setRejecting(null)} onReject={(reason) => rejecting && decide(rejecting, "reject", reason)} busy={busy} />
     </Layout>
   );
 }

@@ -208,6 +208,17 @@ export async function onRequestRejected(companyId: number, r: { id: string; titl
   }, actorId);
 }
 
+/** A supplier was added: tell everyone who can approve it (Procurement users and Admins). */
+export async function onSupplierAdded(companyId: number, s: { id: string; name: string; createdBy?: string | null }, actorId?: number | null) {
+  const approvers = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.companyId, companyId), sql`(${users.procurement} = true or ${users.role} in ('Admin', 'PlatformAdmin'))`));
+  if (!approvers.length) return;
+  void notify(companyId, { ids: approvers.map((u) => u.id) }, {
+    kind: "supplier_approval", title: `Supplier awaiting approval: ${s.name}`,
+    body: [s.id, s.createdBy ? `added by ${s.createdBy}` : null].filter(Boolean).join(" · "), link: "/suppliers?status=Pending",
+  }, actorId);
+}
+
 /**
  * A job was completed: a fixed breakdown tells the leads how long it was down, and whoever
  * raised the request behind it hears that it's done.

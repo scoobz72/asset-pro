@@ -151,6 +151,9 @@ const MENU_SECTION_OF: Record<string, string> = {
   "/invoices": "invoices", "/transactions": "transactions",
 };
 
+/** Menu items with a "waiting for you" counter that stays until the items are dealt with. */
+const MENU_TODO_OF: Record<string, string> = { "/suppliers": "suppliers-pending" };
+
 /**
  * Counts per section, refreshed every minute (and straight away when a notification arrives).
  * Opening a section marks it as seen, which clears its counter.
@@ -247,10 +250,12 @@ function SidebarContent({ navigation, location, companyName, onNavigate, counts 
                 <item.icon className={iconCls(active)} />
                 <span className="flex-1 truncate">{item.name}</span>
                 {(() => {
-                  const n = MENU_SECTION_OF[item.href] ? counts[MENU_SECTION_OF[item.href]] ?? 0 : 0;
-                  return n > 0 && !active ? (
+                  const key = MENU_SECTION_OF[item.href] ?? MENU_TODO_OF[item.href];
+                  const todo = !MENU_SECTION_OF[item.href];
+                  const n = key ? counts[key] ?? 0 : 0;
+                  return n > 0 && (todo || !active) ? (
                     <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[22px] text-center"
-                      aria-label={`${n} new`} data-testid={`badge-menu-${MENU_SECTION_OF[item.href]}`}>{n > 99 ? "99+" : n}</span>
+                      aria-label={todo ? `${n} awaiting approval` : `${n} new`} data-testid={`badge-menu-${key}`}>{n > 99 ? "99+" : n}</span>
                   ) : null;
                 })()}
               </a>

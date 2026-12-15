@@ -259,7 +259,11 @@ export function PoEditorDialog({ open, onOpenChange, po, onSaved, defaultJobId }
             <Select value={supplierId} onValueChange={chooseSupplier}>
               <SelectTrigger data-testid="select-po-supplier"><SelectValue placeholder="Choose supplier" /></SelectTrigger>
               <SelectContent>
-                {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name} · {s.currency ?? HOME_CURRENCY}</SelectItem>)}
+                {suppliers.map((s) => (
+                  <SelectItem key={s.id} value={s.id} disabled={s.status !== "Approved"}>
+                    {s.name} · {s.currency ?? HOME_CURRENCY}{s.status === "Pending" ? " (awaiting approval)" : s.status === "Rejected" ? " (rejected)" : ""}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

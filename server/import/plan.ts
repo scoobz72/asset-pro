@@ -27,6 +27,8 @@ export interface Importer {
   name: string;
   /** Only Admins may import users (adding people and setting roles is Admin-only). */
   role?: string;
+  /** Imported suppliers are approved straight away only when the importer can approve suppliers. */
+  canApproveSuppliers?: boolean;
 }
 
 export type Action = "insert" | "update" | "unchanged";

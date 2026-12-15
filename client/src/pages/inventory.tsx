@@ -356,7 +356,7 @@ export default function Inventory() {
                       <SelectTrigger data-testid="select-new-item-primary-supplier"><SelectValue placeholder="Select supplier" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>None</SelectItem>
-                        {suppliersList.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                        {suppliersList.map(s => <SelectItem key={s.id} value={s.id} disabled={s.status !== "Approved"}>{s.name}{s.status === "Pending" ? " (awaiting approval)" : s.status === "Rejected" ? " (rejected)" : ""}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -366,7 +366,7 @@ export default function Inventory() {
                       <SelectTrigger data-testid="select-new-item-secondary-supplier"><SelectValue placeholder="Select supplier" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>None</SelectItem>
-                        {suppliersList.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                        {suppliersList.map(s => <SelectItem key={s.id} value={s.id} disabled={s.status !== "Approved"}>{s.name}{s.status === "Pending" ? " (awaiting approval)" : s.status === "Rejected" ? " (rejected)" : ""}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
@@ -718,7 +718,7 @@ export default function Inventory() {
                   <SelectTrigger data-testid="select-edit-item-primary-supplier"><SelectValue placeholder="Select supplier" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>None</SelectItem>
-                    {suppliersList.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    {suppliersList.map(s => <SelectItem key={s.id} value={s.id} disabled={s.status !== "Approved"}>{s.name}{s.status === "Pending" ? " (awaiting approval)" : s.status === "Rejected" ? " (rejected)" : ""}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -728,7 +728,7 @@ export default function Inventory() {
                   <SelectTrigger data-testid="select-edit-item-secondary-supplier"><SelectValue placeholder="Select supplier" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>None</SelectItem>
-                    {suppliersList.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    {suppliersList.map(s => <SelectItem key={s.id} value={s.id} disabled={s.status !== "Approved"}>{s.name}{s.status === "Pending" ? " (awaiting approval)" : s.status === "Rejected" ? " (rejected)" : ""}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

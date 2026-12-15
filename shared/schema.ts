@@ -78,6 +78,8 @@ export const users = pgTable("users", {
   notifyPrefs: jsonb("notify_prefs").$type<Record<string, { app?: boolean; push?: boolean }>>().notNull().default({}),
   /** Extra permission: may design reports (fields and AI) and save them for others. */
   reportDesigner: boolean("report_designer").notNull().default(false),
+  /** Extra permission: may approve or reject new suppliers. */
+  procurement: boolean("procurement").notNull().default(false),
   companyId: companyId(),
 }, (t) => [
   unique("users_company_id_id_key").on(t.companyId, t.id),
@@ -267,6 +269,13 @@ export const suppliers = pgTable("suppliers", {
   phone: text("phone"),
   /** Currency new POs to this supplier are raised in. */
   currency: text("currency").notNull().default(HOME_CURRENCY),
+  /** Pending until a procurement user approves it; only Approved suppliers can be used on POs. */
+  status: text("status").notNull().default("Pending"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
   companyId: companyId(),
 }, (t) => [
   primaryKey({ columns: [t.companyId, t.id], name: "suppliers_pkey" }),
@@ -898,7 +907,7 @@ export const insertSupplierSchema = createInsertSchema(suppliers, {
   rating: () => numericInput.nullable().optional(),
   leadTimeDays: (s) => s.int().min(0).nullable().optional(),
   email: () => z.string().trim().toLowerCase().email().max(320).nullable().optional().or(z.literal("")),
-}).omit({ companyId: true });
+}).omit({ companyId: true, status: true, createdBy: true, createdAt: true, approvedBy: true, approvedAt: true, rejectionReason: true });
 // Checklist and sign-offs come from the template and are changed through their own endpoints.
 export const insertJobSchema = createInsertSchema(jobs, {
   type: () => z.enum(JOB_TYPES).optional().nullable(),

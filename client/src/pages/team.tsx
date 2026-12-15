@@ -23,7 +23,7 @@ import { Mail, MoreVertical, Plus } from "lucide-react";
 
 const ROLES = ["Manager", "Admin", "Lead", "Technician"];
 
-type TeamUser = { id: number; name: string; role: string; status: string; avatar: string | null; email: string | null; poApprovalLimit: string | null; hourlyRate?: string | null; reportDesigner?: boolean };
+type TeamUser = { id: number; name: string; role: string; status: string; avatar: string | null; email: string | null; poApprovalLimit: string | null; hourlyRate?: string | null; reportDesigner?: boolean; procurement?: boolean };
 
 /** Stored as the largest value the column holds; shown as "Unlimited". */
 const UNLIMITED = 999999999999.99;
@@ -123,10 +123,12 @@ function EditMemberDialog({ user, onClose, selfId }: { user: TeamUser | null; on
   const [amount, setAmount] = useState("");
   const [rate, setRate] = useState("");
   const [designer, setDesigner] = useState(false);
+  const [procurement, setProcurement] = useState(false);
 
   useEffect(() => {
     if (user) {
       setDesigner(!!user.reportDesigner);
+      setProcurement(!!user.procurement);
       setRate(user.hourlyRate == null ? "" : Number(user.hourlyRate).toFixed(2));
       setRole(user.role);
       setPassword("");
@@ -160,6 +162,7 @@ function EditMemberDialog({ user, onClose, selfId }: { user: TeamUser | null; on
     const curRate = user.hourlyRate == null ? null : Number(user.hourlyRate);
     if (newRate !== curRate) data.hourlyRate = newRate;
     if (designer !== !!user.reportDesigner) (data as Record<string, unknown>).reportDesigner = designer;
+    if (procurement !== !!user.procurement) (data as Record<string, unknown>).procurement = procurement;
     if (Object.keys(data).length === 0) return onClose();
     update.mutate({ id: user.id, data }, {
       onSuccess: () => {
@@ -175,7 +178,7 @@ function EditMemberDialog({ user, onClose, selfId }: { user: TeamUser | null; on
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{user.name}</DialogTitle>
-          <DialogDescription>Change their role, Report Designer access, PO approval limit, labour rate or password.</DialogDescription>
+          <DialogDescription>Change their role, Report Designer and Procurement access, PO approval limit, labour rate or password.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           {!isPlatformAdmin && isSelf && (
@@ -197,6 +200,13 @@ function EditMemberDialog({ user, onClose, selfId }: { user: TeamUser | null; on
             <span>
               <span className="block text-sm font-medium">Report Designer</span>
               <span className="block text-xs text-muted-foreground">Can build reports from fields or by asking the AI assistant, and save them for the team. Adds to their role; Admins can always design reports.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 rounded-md border p-3 cursor-pointer" data-testid="toggle-procurement">
+            <input type="checkbox" className="mt-1 size-4 accent-primary" checked={procurement} onChange={(e) => setProcurement(e.target.checked)} />
+            <span>
+              <span className="block text-sm font-medium">Procurement</span>
+              <span className="block text-xs text-muted-foreground">Approves or rejects new suppliers. Anyone can add a supplier, but it can't be used on POs until approved. Adds to their role; Admins can always approve suppliers.</span>
             </span>
           </label>
           <div className="space-y-2">
@@ -291,7 +301,7 @@ export default function Team() {
               </Avatar>
               <div className="flex-1">
                 <CardTitle className="text-lg">{user.name}</CardTitle>
-                <CardDescription>{user.role === PLATFORM_ADMIN_ROLE ? "Platform admin" : user.role}{user.reportDesigner ? " · Report Designer" : ""}</CardDescription>
+                <CardDescription>{user.role === PLATFORM_ADMIN_ROLE ? "Platform admin" : user.role}{user.reportDesigner ? " · Report Designer" : ""}{user.procurement ? " · Procurement" : ""}</CardDescription>
                 <p className="text-xs text-muted-foreground mt-0.5" data-testid={`text-approval-${user.id}`}>{approvalLimitText(user.poApprovalLimit)}</p>
               </div>
               {(canManage || canShifts) && (
@@ -302,7 +312,7 @@ export default function Team() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {canManage && <DropdownMenuItem onClick={() => setEditing(user)}>Edit role, report designer, approval limit, rate or password</DropdownMenuItem>}
+                    {canManage && <DropdownMenuItem onClick={() => setEditing(user)}>Edit role, report designer, procurement, approval limit, rate or password</DropdownMenuItem>}
                     {canShifts && <DropdownMenuItem onClick={() => setShifts(user)} data-testid={`menu-shifts-${user.id}`}>Shift hours & absences</DropdownMenuItem>}
                   </DropdownMenuContent>
                 </DropdownMenu>

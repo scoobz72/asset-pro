@@ -179,13 +179,15 @@ function ReplenishSheet({ open, onClose, rows, partById, onDone }: {
     return Array.from(m.values()).sort((a, b) => (a.supplier?.name ?? "~").localeCompare(b.supplier?.name ?? "~"));
   }, [rows, suppliers, partById]);
 
+  // Suppliers still awaiting Procurement approval (or rejected) can't be ordered from yet.
+  const usable = (x: Supplier | null): x is Supplier => !!x && x.status === "Approved";
   const go = async () => {
     const item = (r: PartStockRow) => ({ partId: r.partId, storeRoomId: r.storeRoomId, quantity: qtyOf(r) });
     const ids = await run(async () => {
       const out: string[] = [];
       const fresh: PartStockRow[] = [];
       for (const g of groups) {
-        if (!g.supplier) continue;
+        if (!usable(g.supplier)) continue;
         const gr = g.rows.filter((r) => qtyOf(r) > 0);
         if (!gr.length) continue;
         const target = dest[g.supplier.id] ?? "new";
@@ -215,7 +217,9 @@ function ReplenishSheet({ open, onClose, rows, partById, onDone }: {
         {groups.map(({ supplier, rows: gr }) => (
           <Card key={supplier?.id ?? "none"} className="flex flex-col gap-3 bg-[#F4F6F9]">
             <p className="font-bold">{supplier?.name ?? "No primary supplier"}</p>
-            {supplier ? (
+            {supplier && !usable(supplier) ? (
+              <p className="text-sm text-[#B45309]">{supplier.status === "Rejected" ? "This supplier was rejected" : "This supplier is awaiting Procurement approval"}, so these can't be ordered yet. They'll be left out.</p>
+            ) : supplier ? (
               <select className={inputCls} aria-label={`Where ${supplier.name} lines go`} value={dest[supplier.id] ?? "new"} onChange={(e) => setDest((x) => ({ ...x, [supplier.id]: e.target.value }))}>
                 <option value="new">New draft PO</option>
                 {pos.filter((p) => p.supplierId === supplier.id && ["Draft", "Rejected", "Pending Approval", "Approved"].includes(p.status)).map((p) => {
@@ -234,7 +238,7 @@ function ReplenishSheet({ open, onClose, rows, partById, onDone }: {
                     <span className="block font-semibold truncate">{part?.name ?? r.partId}</span>
                     <span className="block text-xs text-[#4B5E73]">{r.storeRoomName} · {r.stock} in stock{onOrder[key(r)] ? ` · ${onOrder[key(r)]} on order` : ""}</span>
                   </span>
-                  {supplier && (
+                  {usable(supplier) && (
                     <span className="flex items-center gap-1 shrink-0">
                       <Btn variant="soft" className="size-10 p-0 text-xl" aria-label="One fewer" onClick={() => setQty((x) => ({ ...x, [key(r)]: Math.max(0, n - 1) }))}>−</Btn>
                       <span className="w-10 text-center text-lg font-bold" aria-live="polite">{n}</span>
@@ -246,7 +250,7 @@ function ReplenishSheet({ open, onClose, rows, partById, onDone }: {
             })}
           </Card>
         ))}
-        <Btn className="h-12" disabled={busy || !groups.some((g) => g.supplier && g.rows.some((r) => qtyOf(r) > 0))} onClick={go}>
+        <Btn className="h-12" disabled={busy || !groups.some((g) => usable(g.supplier) && g.rows.some((r) => qtyOf(r) > 0))} onClick={go}>
           <Icon name="cart" /> Create / add to PO
         </Btn>
       </div>

@@ -13,7 +13,7 @@ import { engineeringKpis } from "./kpi/kpis";
 import { scheduleAreaAudit, scheduleAuditSchema, AuditError } from "./audits";
 import {
   onJobCreated, onJobAssigned, onJobCompleted, liveNotifications, listNotifications, unreadCount, markRead, resolvePrefs, getVapid, sendTestPush, sendStockSummary,
-  stockSummary, startNotificationScheduler,
+  stockSummary, startNotificationScheduler, onSupplierAdded,
 } from "./notify";
 import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, timerStopSchema, lookupCode, commonPartsForAsset } from "./mobile";
 import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema, pmScheduleInputSchema, TRIAGE_ROLES, partStockInputSchema } from "@shared/schema";
@@ -40,7 +40,7 @@ import { ImportFileError } from "./import/parse";
 import { buildWorkbook, XLSX_MIME } from "./import/template";
 import { exampleRows } from "./import/example";
 import { MAX_FILE_BYTES } from "./import/spec";
-import { isPrivileged, requirePrivileged, requirePlatformAdmin, requireAdmin, companyOf } from "./auth";
+import { isPrivileged, requirePrivileged, requirePlatformAdmin, requireAdmin, companyOf, canProcure } from "./auth";
 import {
   insertUserSchema, updateUserSchema,
   insertSiteSchema, updateSiteSchema,
@@ -123,7 +123,7 @@ async function runImport(req: Request, res: Response, fn: typeof previewImport) 
     return res.status(400).json({ message: "Choose an .xlsx file to upload." });
   }
   const companyId = companyOf(req);
-  const importer = { id: req.user!.id, name: req.user!.name, role: req.user!.role };
+  const importer = { id: req.user!.id, name: req.user!.name, role: req.user!.role, canApproveSuppliers: canProcure(req.user) };
   try {
     const result = await fn(body, companyId, importer);
     if (fn === commitImport) {
@@ -532,7 +532,10 @@ export async function registerRoutes(
   });
   // ----- Menu counters (server/menuCounts.ts)
   app.get("/api/menu-counts", async (req, res) => {
-    res.json(await menuCounts(companyOf(req), { id: req.user!.id, name: req.user!.name }));
+    const counts: Record<string, number> = await menuCounts(companyOf(req), { id: req.user!.id, name: req.user!.name });
+    // Approvers also see how many suppliers are waiting for them (stays until approved or rejected).
+    if (canProcure(req.user)) counts["suppliers-pending"] = (await storage.getSuppliers(companyOf(req))).filter((s) => s.status === "Pending").length;
+    res.json(counts);
   });
   app.post("/api/menu-counts/seen", async (req, res) => {
     const section = String((req.body as { section?: unknown })?.section ?? "");
@@ -586,16 +589,47 @@ export async function registerRoutes(
     const data = await storage.getSuppliers(companyOf(req));
     res.json(data);
   });
+  // Anyone can add a supplier; it stays Pending (unusable on POs) until a Procurement user or
+  // an Admin approves it. A supplier added by someone who could approve it is approved straight away.
   app.post("/api/suppliers", async (req, res) => {
     const data = parseBody(insertSupplierSchema, req, res);
     if (!data) return;
-    const supplier = await storage.createSupplier(companyOf(req), data);
+    const self = canProcure(req.user);
+    const supplier = await storage.createSupplier(companyOf(req), data, self
+      ? { status: "Approved", createdBy: req.user!.name, approvedBy: req.user!.name, approvedAt: new Date() }
+      : { status: "Pending", createdBy: req.user!.name });
+    if (!self) void onSupplierAdded(companyOf(req), supplier, req.user!.id);
     res.status(201).json(supplier);
   });
   app.patch("/api/suppliers/:id", async (req, res) => {
     const data = parseUpdate(updateSupplierSchema, req, res);
     if (!data) return;
-    const supplier = await storage.updateSupplier(companyOf(req), String(req.params.id), data);
+    const id = String(req.params.id);
+    const before = (await storage.getSuppliers(companyOf(req))).find((s) => s.id === id);
+    if (!before) return res.status(404).json({ message: "Supplier not found" });
+    // Only approvers may change an approved supplier's name or currency (what goes on the PO).
+    const sensitive = (data.name !== undefined && data.name !== before.name) || (data.currency !== undefined && data.currency !== before.currency);
+    if (before.status === "Approved" && sensitive && !canProcure(req.user)) {
+      return res.status(403).json({ message: "Only a Procurement user can change an approved supplier's name or currency" });
+    }
+    let supplier = await storage.updateSupplier(companyOf(req), id, data);
+    if (!supplier) return res.status(404).json({ message: "Supplier not found" });
+    // Editing a rejected supplier sends it back for approval.
+    if (supplier.status === "Rejected") {
+      supplier = (await storage.setSupplierStatus(companyOf(req), id, { status: "Pending", rejectionReason: null })) ?? supplier;
+      void onSupplierAdded(companyOf(req), supplier, req.user!.id);
+    }
+    res.json(supplier);
+  });
+  app.post("/api/suppliers/:id/:action", async (req, res) => {
+    if (req.params.action !== "approve" && req.params.action !== "reject") return res.status(404).json({ message: "Not found" });
+    if (!canProcure(req.user)) return res.status(403).json({ message: "Only a Procurement user or an Admin can approve suppliers" });
+    const approve = req.params.action === "approve";
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+    if (!approve && !reason) return res.status(400).json({ message: "Give a reason for rejecting the supplier" });
+    const supplier = await storage.setSupplierStatus(companyOf(req), String(req.params.id), approve
+      ? { status: "Approved", approvedBy: req.user!.name, approvedAt: new Date(), rejectionReason: null }
+      : { status: "Rejected", approvedBy: req.user!.name, approvedAt: new Date(), rejectionReason: reason });
     if (!supplier) return res.status(404).json({ message: "Supplier not found" });
     res.json(supplier);
   });

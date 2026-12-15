@@ -64,7 +64,10 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
     return Array.from(m.values()).sort((a, b) => (a.supplier?.name ?? "~").localeCompare(b.supplier?.name ?? "~"));
   }, [lines, suppliers]);
 
-  const orderable = groups.filter((g) => g.supplier).flatMap((g) => g.lines);
+  // Suppliers still awaiting Procurement approval (or rejected) can't be ordered from yet.
+  const usable = (s: Supplier | null): s is Supplier => !!s && s.status === "Approved";
+  const orderable = groups.filter((g) => usable(g.supplier)).flatMap((g) => g.lines);
+  const unapproved = groups.filter((g) => g.supplier && !usable(g.supplier));
   const noSupplier = groups.find((g) => !g.supplier)?.lines ?? [];
   const qtyOf = (l: ReplenishLine) => {
     const raw = qty[keyOf(l.row)];
@@ -80,7 +83,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
       // Lines for suppliers going onto an existing PO are added to it; the rest become new drafts (one per supplier).
       const fresh: ReplenishLine[] = [];
       for (const g of groups) {
-        if (!g.supplier) continue;
+        if (!usable(g.supplier)) continue;
         const gl = g.lines.filter((l) => qtyOf(l) > 0);
         if (!gl.length) continue;
         const target = dest[g.supplier.id] ?? "new";
@@ -132,9 +135,12 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
           <div className="space-y-4">
             {groups.map(({ supplier, lines: gl }) => (
               <div key={supplier?.id ?? "none"} className="rounded-lg border overflow-hidden">
-                <div className={`px-3 py-2 text-sm font-semibold flex justify-between gap-3 ${supplier ? "bg-muted/50" : "bg-amber-50 text-amber-900"}`}>
-                  <span>{supplier ? `${supplier.name}${supplier.currency ? ` · ${supplier.currency}` : ""}` : "No primary supplier – can't be ordered here"}</span>
-                  {supplier && (
+                <div className={`px-3 py-2 text-sm font-semibold flex justify-between gap-3 ${usable(supplier) ? "bg-muted/50" : "bg-amber-50 text-amber-900"}`}>
+                  <span>
+                    {supplier ? `${supplier.name}${supplier.currency ? ` · ${supplier.currency}` : ""}` : "No primary supplier – can't be ordered here"}
+                    {supplier && !usable(supplier) && <span className="font-normal"> – {supplier.status === "Rejected" ? "supplier rejected" : "awaiting Procurement approval"}, can't be ordered yet</span>}
+                  </span>
+                  {usable(supplier) && (
                     <Select value={dest[supplier.id] ?? "new"} onValueChange={(v) => setDest((x) => ({ ...x, [supplier.id]: v }))}>
                       <SelectTrigger className="h-8 w-64 bg-card font-normal" aria-label={`Where ${supplier.name} lines go`} data-testid={`select-dest-${supplier.id}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -178,7 +184,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
                             {covered && <div className="text-[11px] text-amber-700">already covered</div>}
                           </TableCell>
                           <TableCell>
-                            <Input className="h-8 text-right" type="number" min={0} disabled={!supplier} aria-label={`Order quantity for ${l.row.partId} in ${l.row.storeRoomName}`}
+                            <Input className="h-8 text-right" type="number" min={0} disabled={!usable(supplier)} aria-label={`Order quantity for ${l.row.partId} in ${l.row.storeRoomName}`}
                               value={qty[k] ?? String(suggestQty(l.row, l.part, ordered))} onChange={(e) => setQty((x) => ({ ...x, [k]: e.target.value }))} />
                           </TableCell>
                         </TableRow>
@@ -188,6 +194,12 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
                 </Table>
               </div>
             ))}
+            {unapproved.length > 0 && (
+              <p className="flex items-start gap-2 text-sm text-amber-800">
+                <AlertTriangle className="size-4 mt-0.5 shrink-0" />
+                {unapproved.map((g) => g.supplier!.name).join(", ")} {unapproved.length === 1 ? "isn't" : "aren't"} approved yet, so {unapproved.length === 1 ? "its" : "their"} items will be left out. Ask Procurement to approve on the Suppliers page.
+              </p>
+            )}
             {noSupplier.length > 0 && (
               <p className="flex items-start gap-2 text-sm text-amber-800">
                 <AlertTriangle className="size-4 mt-0.5 shrink-0" />

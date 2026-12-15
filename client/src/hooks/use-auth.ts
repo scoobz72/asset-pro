@@ -12,12 +12,18 @@ export type AuthUser = {
   companyName: string;
   /** When the company logo last changed; null when there isn't one. */
   companyLogoVersion?: string | null;
+  reportDesigner?: boolean;
+  /** May approve or reject new suppliers. */
+  procurement?: boolean;
 };
 
 export const PLATFORM_ADMIN_ROLE = "PlatformAdmin";
 export const PRIVILEGED_ROLES = ["Manager", "Admin", PLATFORM_ADMIN_ROLE];
 /** Only Admins add users, change roles, reset passwords and set PO approval limits. */
 export const ADMIN_ROLES = ["Admin", PLATFORM_ADMIN_ROLE];
+
+/** Procurement users and Admins approve suppliers. */
+export const canProcure = (u: AuthUser | null | undefined) => !!u && (u.procurement === true || ADMIN_ROLES.includes(u.role));
 
 export const AUTH_QUERY_KEY = ["/api/auth/me"];
 
