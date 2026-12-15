@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { refreshNotifications } from "@/components/NotificationBell";
 import { toast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 type Live = { id: number; kind: string; title: string; body: string | null; urgent: boolean };
 
@@ -15,6 +16,8 @@ export function useLiveNotifications(enabled: boolean) {
     const source = new EventSource("/api/notifications/stream", { withCredentials: true });
     const onNotification = (e: MessageEvent) => {
       refreshNotifications();
+      // Something new happened: menu counters may have changed too.
+      queryClient.invalidateQueries({ queryKey: ["/api/menu-counts"] });
       let n: Live | null = null;
       try { n = JSON.parse(e.data); } catch { return; }
       if (!n || document.visibilityState !== "visible") return;

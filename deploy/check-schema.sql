@@ -60,3 +60,4 @@ SELECT store_room_id FROM stock_takes LIMIT 0;
 SELECT store_room_id FROM purchase_order_lines LIMIT 0;
 SELECT count_every_months FROM store_rooms LIMIT 0;
 SELECT last_counted_at, count_every_months FROM bins LIMIT 0;
+SELECT company_id, user_id, section, seen_at FROM menu_seen LIMIT 0;

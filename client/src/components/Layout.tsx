@@ -1,4 +1,6 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { 
   LayoutDashboard, 
@@ -74,12 +76,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const initials = (currentUser?.name || "").split(" ").map((n) => n[0]).join("").slice(0, 2);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { contentRef, bandHeight } = usePageBand(location);
+  const menuCounts = useMenuCounts(location, !!currentUser);
 
   return (
     <div className="min-h-screen bg-background flex">
       {/* Sidebar Desktop */}
       <aside className="hidden md:flex print:hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border sticky top-0 h-screen">
-        <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} />
+        <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} counts={menuCounts} />
       </aside>
 
       {/* Main Content */}
@@ -93,7 +96,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 </Button>
               </SheetTrigger>
               <SheetContent side="left" className="w-64 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border flex flex-col">
-                <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} onNavigate={() => setIsMobileMenuOpen(false)} />
+                <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} counts={menuCounts} onNavigate={() => setIsMobileMenuOpen(false)} />
               </SheetContent>
             </Sheet>
             
@@ -142,6 +145,30 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
 type NavItem = { name: string; href: string; icon: ComponentType<{ className?: string }> };
 
+/** Menu items with a "new since you last looked" counter, by page → section. */
+const MENU_SECTION_OF: Record<string, string> = {
+  "/request-portal": "requests", "/jobs": "jobs", "/ppm": "ppm", "/purchase-orders": "purchase-orders",
+  "/invoices": "invoices", "/transactions": "transactions",
+};
+
+/**
+ * Counts per section, refreshed every minute (and straight away when a notification arrives).
+ * Opening a section marks it as seen, which clears its counter.
+ */
+function useMenuCounts(location: string, enabled: boolean) {
+  const { data } = useQuery<Record<string, number>>({ queryKey: ["/api/menu-counts"], enabled, refetchInterval: 60_000, refetchOnWindowFocus: true });
+  const section = Object.entries(MENU_SECTION_OF).find(([href]) => location === href || location.startsWith(href + "/"))?.[1];
+  useEffect(() => {
+    if (!enabled || !section) return;
+    // Mark as seen on arrival, and again on leaving so items that arrived while here don't count.
+    const mark = () => apiRequest("POST", "/api/menu-counts/seen", { section })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["/api/menu-counts"] })).catch(() => {});
+    void mark();
+    return () => { void mark(); };
+  }, [section, enabled]);
+  return data ?? {};
+}
+
 /**
  * Style C's navy band behind the top of each page: it covers the page's first visible block
  * (title, description, page buttons), which is marked `data-band-head` so its text turns white.
@@ -186,8 +213,8 @@ function usePageBand(location: string) {
 }
 
 /** White sidebar (style C): CMMSHub brand, the customer's logo and name, then the menu (orange-tinted current page with an orange marker). */
-function SidebarContent({ navigation, location, companyName, onNavigate }: {
-  navigation: NavItem[]; location: string; companyName: string; onNavigate?: () => void;
+function SidebarContent({ navigation, location, companyName, onNavigate, counts = {} }: {
+  navigation: NavItem[]; location: string; companyName: string; onNavigate?: () => void; counts?: Record<string, number>;
 }) {
   const isActive = (href: string) => (href === "/" ? location === "/" : location === href || location.startsWith(href + "/"));
   const itemCls = (active: boolean) => cn(
@@ -218,7 +245,14 @@ function SidebarContent({ navigation, location, companyName, onNavigate }: {
             <Link key={item.name} href={item.href}>
               <a className={itemCls(active)} aria-current={active ? "page" : undefined} onClick={onNavigate}>
                 <item.icon className={iconCls(active)} />
-                {item.name}
+                <span className="flex-1 truncate">{item.name}</span>
+                {(() => {
+                  const n = MENU_SECTION_OF[item.href] ? counts[MENU_SECTION_OF[item.href]] ?? 0 : 0;
+                  return n > 0 && !active ? (
+                    <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[22px] text-center"
+                      aria-label={`${n} new`} data-testid={`badge-menu-${MENU_SECTION_OF[item.href]}`}>{n > 99 ? "99+" : n}</span>
+                  ) : null;
+                })()}
               </a>
             </Link>
           );

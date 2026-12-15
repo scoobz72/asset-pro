@@ -26,6 +26,7 @@ import { registerReportDesignerRoutes } from "./reports/designerRoutes";
 import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock/ledger";
 import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
 import { cycleList } from "./stock/cycle";
+import { menuCounts, markSeen, MENU_SECTIONS, type MenuSection } from "./menuCounts";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
   reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom, addLines,
@@ -529,6 +530,17 @@ export async function registerRoutes(
     const item = await storage.createInventoryItem(companyOf(req), data, { name: req.user!.name });
     res.status(201).json(item);
   });
+  // ----- Menu counters (server/menuCounts.ts)
+  app.get("/api/menu-counts", async (req, res) => {
+    res.json(await menuCounts(companyOf(req), { id: req.user!.id, name: req.user!.name }));
+  });
+  app.post("/api/menu-counts/seen", async (req, res) => {
+    const section = String((req.body as { section?: unknown })?.section ?? "");
+    if (!(MENU_SECTIONS as readonly string[]).includes(section)) return res.status(400).json({ message: "Unknown section" });
+    await markSeen(companyOf(req), req.user!.id, section as MenuSection);
+    res.status(204).end();
+  });
+
   // ----- Inventory cycle check (server/stock/cycle.ts)
   app.get("/api/cycle-counts", async (req, res) => {
     res.json(await cycleList(companyOf(req)));

@@ -172,15 +172,23 @@ export function TopBar({ title, sub, back, right, dark }: { title: ReactNode; su
 export function TabBar() {
   const [loc] = useLocation();
   const { data: day } = useQuery<{ newRequests: number }>({ queryKey: ["/api/me/today"] });
+  // New jobs since you last opened Jobs (same counters as the desktop menu).
+  const { data: counts } = useQuery<Record<string, number>>({ queryKey: ["/api/menu-counts"], refetchInterval: 60_000 });
+  const onJobs = loc === "/m" || loc.startsWith("/m/job") || loc.startsWith("/m/open");
+  useEffect(() => {
+    if (!onJobs) return;
+    apiRequest("POST", "/api/menu-counts/seen", { section: "jobs" })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["/api/menu-counts"] })).catch(() => {});
+  }, [onJobs]);
   const tab = (href: string, label: string, icon: string, active: boolean, badge?: number) => (
     <Link href={href} className={cn("w-16 min-h-[52px] flex flex-col items-center gap-0.5 pt-1 text-[11px] relative", active ? "font-semibold text-[#1E2B5F]" : "text-[#4B5E73]")}>
       <Icon name={icon} className="size-6" />{label}
-      {!!badge && <span className="absolute top-0 right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[18px] text-center">{badge}</span>}
+      {!!badge && <span className="absolute top-0 right-3 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[18px] text-center" aria-label={`${badge} new`}>{badge > 99 ? "99+" : badge}</span>}
     </Link>
   );
   return (
     <nav aria-label="Main" className="bg-white border-t border-[#E5EAF0] flex items-start justify-around pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]">
-      {tab("/m", "Jobs", "wrench", loc === "/m" || loc.startsWith("/m/job"))}
+      {tab("/m", "Jobs", "wrench", onJobs, onJobs ? undefined : counts?.jobs)}
       {tab("/m/stock", "Stock", "box", loc.startsWith("/m/stock") || loc.startsWith("/m/part") || loc.startsWith("/m/bin"))}
       <Link href="/m/scan" aria-label="Scan" className="size-[60px] -mt-6 rounded-full bg-[#F28C28] text-[#1E2B5F] flex items-center justify-center shadow-[0_4px_12px_rgba(245,158,11,0.45)] active:scale-95 transition-transform">
         <Icon name="scan" className="size-7" strokeWidth={2.2} />
