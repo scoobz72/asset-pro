@@ -65,7 +65,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
   }, [lines, suppliers]);
 
   // Suppliers still awaiting Procurement approval (or rejected) can't be ordered from yet.
-  const usable = (s: Supplier | null): s is Supplier => !!s && s.status === "Approved";
+  const usable = (s: Supplier | null) => !!s && s.status === "Approved";
   const orderable = groups.filter((g) => usable(g.supplier)).flatMap((g) => g.lines);
   const unapproved = groups.filter((g) => g.supplier && !usable(g.supplier));
   const noSupplier = groups.find((g) => !g.supplier)?.lines ?? [];
@@ -83,7 +83,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
       // Lines for suppliers going onto an existing PO are added to it; the rest become new drafts (one per supplier).
       const fresh: ReplenishLine[] = [];
       for (const g of groups) {
-        if (!usable(g.supplier)) continue;
+        if (!g.supplier || !usable(g.supplier)) continue;
         const gl = g.lines.filter((l) => qtyOf(l) > 0);
         if (!gl.length) continue;
         const target = dest[g.supplier.id] ?? "new";
@@ -140,7 +140,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
                     {supplier ? `${supplier.name}${supplier.currency ? ` · ${supplier.currency}` : ""}` : "No primary supplier – can't be ordered here"}
                     {supplier && !usable(supplier) && <span className="font-normal"> – {supplier.status === "Rejected" ? "supplier rejected" : "awaiting Procurement approval"}, can't be ordered yet</span>}
                   </span>
-                  {usable(supplier) && (
+                  {supplier && usable(supplier) && (
                     <Select value={dest[supplier.id] ?? "new"} onValueChange={(v) => setDest((x) => ({ ...x, [supplier.id]: v }))}>
                       <SelectTrigger className="h-8 w-64 bg-card font-normal" aria-label={`Where ${supplier.name} lines go`} data-testid={`select-dest-${supplier.id}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
