@@ -63,3 +63,4 @@ SELECT last_counted_at, count_every_months FROM bins LIMIT 0;
 SELECT company_id, user_id, section, seen_at FROM menu_seen LIMIT 0;
 SELECT procurement FROM users LIMIT 0;
 SELECT status, created_by, created_at, approved_by, approved_at, rejection_reason FROM suppliers LIMIT 0;
+SELECT company_id, user_id, kind, acked_ids, acked_at FROM reminder_acks LIMIT 0;

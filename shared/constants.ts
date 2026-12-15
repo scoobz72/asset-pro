@@ -121,7 +121,8 @@ export const NOTIFY_KINDS = {
   util_daily: { label: "My day recap", help: "Each weekday at 17:00: hours booked against your shift (utilisation) and jobs completed.", roles: null, defaultOn: null, devices: "mobile" },
   team_daily: { label: "Team day recap", help: "Each weekday at 17:00: team utilisation, jobs completed, breakdowns, PPM done and overdue jobs.", roles: LEADS, defaultOn: LEADS, devices: "mobile" },
   stock_low: { label: "Low stock alerts", help: "Straight away when a part drops to its minimum stock or runs out.", roles: LEADS, defaultOn: LEADS, devices: "desktop" },
-  cycle_count: { label: "Bins due a cycle count", help: "Mondays at 7:00: bins due or overdue for their inventory cycle check, by store room.", roles: LEADS, defaultOn: LEADS, devices: "all" },
+  cycle_count: { label: "Cycle counts overdue", help: "Each morning at 7:00 until you acknowledge it: bins overdue or never counted for their inventory cycle check.", roles: LEADS, defaultOn: LEADS, devices: "all" },
+  audit_overdue: { label: "Asset audits overdue", help: "Each morning at 7:00 until you acknowledge it: open asset audits past their scheduled date (yours, or all for Leads).", roles: null, defaultOn: null, devices: "all" },
   supplier_approval: { label: "Suppliers awaiting approval", help: "Procurement only: when someone adds a new supplier that needs approving before it can be used.", roles: null, defaultOn: null, devices: "desktop" },
   stock_daily: { label: "Daily stock summary", help: "Each morning at 7:00: parts out of stock and at or below their minimum.", roles: null, defaultOn: LEADS, devices: "desktop" },
 } as const;

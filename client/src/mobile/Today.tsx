@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { LogoIcon } from "@/components/Logo";
 import { MobileBell } from "./Notifications";
+import { useReminders, reminderText } from "@/components/OverdueReminders";
 import { cn } from "@/lib/utils";
 import { Card, Chip, Icon, Screen, Segments, Spinner, enc, fmtDate, fmtClock, fmtHours, priorityTone, statusTone, useTimer, useTimerSeconds } from "./ui";
 
@@ -38,6 +39,7 @@ function greeting() {
 export default function Today() {
   const { data: day, isLoading, refetch, isFetching } = useQuery<MyDay>({ queryKey: ["/api/me/today"], refetchOnWindowFocus: true, refetchInterval: 60_000, staleTime: 20_000 });
   const { data: timer } = useTimer();
+  const reminders = useReminders();
   const seconds = useTimerSeconds(timer ?? null);
   const [filter, setFilter] = useState<"today" | "overdue" | "all">("today");
 
@@ -93,6 +95,21 @@ export default function Today() {
             {!day.hours.hasShifts && <p className="text-xs text-[#92400E] mt-0.5 leading-snug">No shift hours set yet, so utilisation can't show. A manager sets them on the Team page.</p>}
           </div>
         </Card>
+
+        {reminders.active.map((r) => (
+          <div key={r.kind} className="rounded-2xl border-2 border-[#F28C28] bg-[#FFF7ED] px-4 py-3 flex flex-col gap-2.5" role="status" data-testid={`m-reminder-${r.kind}`}>
+            <p className="text-sm font-semibold text-[#92400E] flex items-start gap-2">
+              <Icon name="alert" className="size-5 shrink-0 text-[#F28C28]" />{reminderText(r)}
+            </p>
+            <div className="flex gap-2">
+              {r.kind === "cycle"
+                ? <Link href="/m/stores" className="flex-1 h-11 rounded-xl bg-white border border-[#C7D3E0] flex items-center justify-center text-sm font-semibold">View</Link>
+                : <button type="button" onClick={() => setFilter("overdue")} className="flex-1 h-11 rounded-xl bg-white border border-[#C7D3E0] text-sm font-semibold">View</button>}
+              <button type="button" disabled={reminders.busy} onClick={() => reminders.acknowledge(r.kind)}
+                className="flex-1 h-11 rounded-xl bg-[#F28C28] text-[#1E2B5F] text-sm font-bold active:brightness-95 disabled:opacity-60">Acknowledge</button>
+            </div>
+          </div>
+        ))}
 
         {timer && (
           <Link href={`/m/job/${enc(timer.jobId)}`} className={cn("rounded-2xl px-4 py-3 flex items-center gap-3", timer.running ? "bg-[#F28C28] text-[#1E2B5F]" : "bg-white border-2 border-[#F28C28]")}>

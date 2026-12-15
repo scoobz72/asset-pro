@@ -27,6 +27,7 @@ import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock
 import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
 import { cycleList } from "./stock/cycle";
 import { menuCounts, markSeen, MENU_SECTIONS, type MenuSection } from "./menuCounts";
+import { reminders, acknowledge, REMINDER_KINDS, type ReminderKind } from "./reminders";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
   reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom, addLines,
@@ -535,7 +536,21 @@ export async function registerRoutes(
     const counts: Record<string, number> = await menuCounts(companyOf(req), { id: req.user!.id, name: req.user!.name });
     // Approvers also see how many suppliers are waiting for them (stays until approved or rejected).
     if (canProcure(req.user)) counts["suppliers-pending"] = (await storage.getSuppliers(companyOf(req))).filter((s) => s.status === "Pending").length;
+    // Overdue audits and cycle counts: shown until the person acknowledges them.
+    const due = await reminders(companyOf(req), req.user!);
+    for (const r of due) counts[`${r.kind}-overdue`] = r.unacknowledged > 0 ? r.total : 0;
     res.json(counts);
+  });
+
+  // ----- Overdue reminders (server/reminders.ts)
+  app.get("/api/reminders", async (req, res) => {
+    res.json(await reminders(companyOf(req), req.user!));
+  });
+  app.post("/api/reminders/:kind/ack", async (req, res) => {
+    const kind = String(req.params.kind);
+    if (!(REMINDER_KINDS as readonly string[]).includes(kind)) return res.status(404).json({ message: "Unknown reminder" });
+    await acknowledge(companyOf(req), req.user!, kind as ReminderKind);
+    res.status(204).end();
   });
   app.post("/api/menu-counts/seen", async (req, res) => {
     const section = String((req.body as { section?: unknown })?.section ?? "");

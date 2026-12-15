@@ -66,6 +66,9 @@ const refreshAudits = () => {
 export default function Audits() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useSearchParam();
+  const [overdueOnly, setOverdueOnly] = useState(() => new URLSearchParams(window.location.search).get("status") === "overdue");
+  const ukToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+  const isOverdue = (a: any) => (a.status === "Pending" || a.status === "Scheduled") && !!a.scheduledDate && a.scheduledDate < ukToday;
   const [isMobileScannerOpen, setIsMobileScannerOpen] = useState(false);
   const [selectedAudit, setSelectedAudit] = useState<string | null>(null);
 
@@ -137,7 +140,9 @@ export default function Audits() {
 
   const isLoading = auditsLoading || assetsLoading;
 
+  const overdueCount = (audits as any[]).filter(isOverdue).length;
   const filteredAudits = (audits as any[]).filter((audit: any) =>
+    (!overdueOnly || isOverdue(audit)) &&
     matchesSearch(searchTerm, audit.id, audit.assetId, (assets as any[]).find((a: any) => a.id === audit.assetId)?.name,
       audit.assignedTo, audit.expectedLocation, audit.verifiedLocation, audit.status, audit.scheduledDate, audit.notes)
   );
@@ -298,6 +303,9 @@ export default function Audits() {
             className="pl-9" 
           />
         </div>
+        <Button variant={overdueOnly ? "brand" : "outline"} onClick={() => setOverdueOnly((v) => !v)} data-testid="button-audits-overdue">
+          Overdue{overdueCount ? ` (${overdueCount})` : ""}
+        </Button>
       </div>
 
       <div className="rounded-md border bg-card">
@@ -340,6 +348,7 @@ export default function Audits() {
                   </TableCell>
                   <TableCell>
                     {getStatusBadge(audit.status)}
+                    {isOverdue(audit) && <Badge variant="outline" className="ml-1.5 bg-red-50 text-red-700 border-red-200">Overdue</Badge>}
                   </TableCell>
                   <TableCell className="text-right">
                     {(audit.status === "Pending" || audit.status === "Scheduled") && (

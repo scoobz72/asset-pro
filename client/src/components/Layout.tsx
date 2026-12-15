@@ -44,6 +44,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { LogoMark } from "@/components/Logo";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { NotificationBell } from "@/components/NotificationBell";
+import { OverdueReminders } from "@/components/OverdueReminders";
 import { useCurrentUser, useLogout, PLATFORM_ADMIN_ROLE } from "@/hooks/use-auth";
 
 const baseNavigation = [
@@ -131,6 +132,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
+        <OverdueReminders enabled={!!currentUser} />
 
         <main className="relative flex-1 overflow-auto p-4 md:p-6 lg:p-8 bg-background print:overflow-visible print:p-0 print:bg-white">
           {bandHeight > 0 && <div aria-hidden className="page-band absolute inset-x-0 top-0 print:hidden" style={{ height: bandHeight }} />}
@@ -152,7 +154,7 @@ const MENU_SECTION_OF: Record<string, string> = {
 };
 
 /** Menu items with a "waiting for you" counter that stays until the items are dealt with. */
-const MENU_TODO_OF: Record<string, string> = { "/suppliers": "suppliers-pending" };
+const MENU_TODO_OF: Record<string, string> = { "/suppliers": "suppliers-pending", "/audits": "audits-overdue", "/store-rooms": "cycle-overdue" };
 
 /**
  * Counts per section, refreshed every minute (and straight away when a notification arrives).
@@ -255,7 +257,7 @@ function SidebarContent({ navigation, location, companyName, onNavigate, counts 
                   const n = key ? counts[key] ?? 0 : 0;
                   return n > 0 && (todo || !active) ? (
                     <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#F28C28] text-[#1E2B5F] text-[11px] font-bold leading-[22px] text-center"
-                      aria-label={todo ? `${n} awaiting approval` : `${n} new`} data-testid={`badge-menu-${key}`}>{n > 99 ? "99+" : n}</span>
+                      aria-label={todo ? `${n} ${key === "suppliers-pending" ? "awaiting approval" : "overdue"}` : `${n} new`} data-testid={`badge-menu-${key}`}>{n > 99 ? "99+" : n}</span>
                   ) : null;
                 })()}
               </a>

@@ -61,6 +61,15 @@ export const menuSeen = pgTable("menu_seen", {
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.companyId, t.userId, t.section], name: "menu_seen_pkey" })]);
 
+/** Who has acknowledged which overdue items (server/reminders.ts); new overdue items show again. */
+export const reminderAcks = pgTable("reminder_acks", {
+  companyId: companyId(),
+  userId: integer("user_id").notNull(),
+  kind: text("kind").notNull(),
+  ackedIds: text("acked_ids").array().notNull().default(sql`'{}'::text[]`),
+  ackedAt: timestamp("acked_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.companyId, t.userId, t.kind], name: "reminder_acks_pkey" })]);
+
 
 export const users = pgTable("users", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
