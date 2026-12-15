@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { downloadReport, type ReportFormat } from "@/lib/exportReport";
+import { useCompanyLogoUrl } from "@/components/CompanyLogo";
 
 export function ReportDownload({ target, title, subtitle, size = "default", className, testId = "button-download-report" }: {
   /** The element holding the report (read when the download is chosen). */
@@ -19,13 +20,14 @@ export function ReportDownload({ target, title, subtitle, size = "default", clas
   const { toast } = useToast();
   const { data: me } = useCurrentUser();
   const [busy, setBusy] = useState<ReportFormat | null>(null);
+  const logoUrl = useCompanyLogoUrl();
 
   const run = async (format: ReportFormat) => {
     const el = target();
     if (!el) return toast({ title: "Nothing to download yet", description: "Run the report first.", variant: "destructive" });
     setBusy(format);
     try {
-      await downloadReport(el, format, { title, subtitle, companyName: (me as { companyName?: string } | undefined)?.companyName ?? null });
+      await downloadReport(el, format, { title, subtitle, companyName: (me as { companyName?: string } | undefined)?.companyName ?? null, logoUrl });
     } catch (err) {
       toast({ title: "Download failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
     } finally {

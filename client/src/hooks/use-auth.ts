@@ -10,6 +10,8 @@ export type AuthUser = {
   email: string | null;
   companyId: number;
   companyName: string;
+  /** When the company logo last changed; null when there isn't one. */
+  companyLogoVersion?: string | null;
 };
 
 export const PLATFORM_ADMIN_ROLE = "PlatformAdmin";

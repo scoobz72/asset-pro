@@ -5,9 +5,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { User, Shield, Loader2, Bell } from "lucide-react";
+import { User, Shield, Loader2, Bell, Image as ImageIcon } from "lucide-react";
 import { NotificationSettings } from "@/components/NotificationSettings";
-import { useCurrentUser, PRIVILEGED_ROLES } from "@/hooks/use-auth";
+import { useCurrentUser, PRIVILEGED_ROLES, ADMIN_ROLES } from "@/hooks/use-auth";
+import { CompanyBranding } from "@/components/CompanyBranding";
 import DataImport from "@/components/DataImport";
 
 export default function Settings({ 
@@ -104,6 +105,16 @@ export default function Settings({
         </div>
 
         <div className="space-y-6">
+          {currentUser && ADMIN_ROLES.includes(currentUser.role) && (
+            <Card id="branding" className="scroll-mt-20">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><ImageIcon className="size-5" /> Company logo</CardTitle>
+                <CardDescription>Show your own logo alongside CMMSHub.</CardDescription>
+              </CardHeader>
+              <CardContent><CompanyBranding /></CardContent>
+            </Card>
+          )}
+
           <Card id="notifications" className="scroll-mt-20">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Bell className="size-5" /> Notifications</CardTitle>

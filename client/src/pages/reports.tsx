@@ -1,4 +1,5 @@
 import Layout from "@/components/Layout";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -93,9 +94,12 @@ export default function Reports() {
     <Layout>
       <div className="hidden print:flex items-center justify-between border-b pb-3 mb-4">
         <LogoFull className="text-2xl" />
-        <div className="text-right text-sm">
+        <div className="flex items-center gap-3 text-right text-sm">
+          <div>
           <div className="font-semibold">{me?.companyName ?? ""} · Maintenance report</div>
           <div className="text-muted-foreground">{new Date().toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}</div>
+          </div>
+          <CompanyLogo className="h-12 w-28" fallback={false} />
         </div>
       </div>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 print:hidden">

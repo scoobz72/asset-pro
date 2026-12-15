@@ -22,6 +22,15 @@ export const companies = pgTable("companies", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Each customer's own logo (shown in the app, report downloads, purchase orders and the request portal). */
+export const companyLogos = pgTable("company_logos", {
+  companyId: integer("company_id").primaryKey().references(() => companies.id),
+  contentType: text("content_type").notNull(),
+  /** The image, base64-encoded (at most MAX_LOGO_BYTES before encoding). */
+  data: text("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * Submitted from the public waiting-list form on the home page (previously "Request
  * access"); reviewed by the platform admin on the Companies page and emailed to

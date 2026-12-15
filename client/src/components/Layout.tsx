@@ -25,6 +25,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -36,8 +37,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useState } from "react";
-import { LogoIcon } from "@/components/Logo";
+import { useState, type ComponentType } from "react";
+import { LogoMark } from "@/components/Logo";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useCurrentUser, useLogout, PLATFORM_ADMIN_ROLE } from "@/hooks/use-auth";
@@ -74,50 +75,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background flex">
       {/* Sidebar Desktop */}
-      <aside className="hidden md:flex print:hidden w-64 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
-        <div className="p-6 flex items-center gap-3">
-          <LogoIcon className="size-8" />
-          <span className="text-lg font-extrabold tracking-tight" aria-label="CMMSHub">CMMS<span className="text-[#F28C28]">HUB</span></span>
-        </div>
-        
-        <nav className="flex-1 px-4 py-4 space-y-1">
-          {navigation.map((item) => {
-            const isActive = (item.href === "/" ? location === "/" : location === item.href || location.startsWith(item.href + "/"));
-            return (
-              <Link key={item.name} href={item.href}>
-                <a className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-                  isActive 
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                )}>
-                  <item.icon className="size-4" />
-                  {item.name}
-                </a>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-sidebar-border space-y-1">
-          <Link href="/m" className="flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
-            <Smartphone className="size-4" />
-            Mobile app
-          </Link>
-          <Link href="/settings">
-            <a className={cn(
-              "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-            )}>
-              <Settings className="size-4" />
-              Settings
-            </a>
-          </Link>
-        </div>
+      <aside className="hidden md:flex print:hidden w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground sticky top-0 h-screen">
+        <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} />
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b bg-card flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 print:hidden">
+        <header className="h-16 border-b bg-card/90 backdrop-blur supports-[backdrop-filter]:bg-card/80 flex items-center justify-between px-4 md:px-6 sticky top-0 z-10 print:hidden">
           <div className="flex items-center gap-4">
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
@@ -125,29 +89,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-64 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border">
-                 <div className="p-6 flex items-center gap-3">
-                  <LogoIcon className="size-8" />
-                  <span className="text-lg font-extrabold tracking-tight" aria-label="CMMSHub">CMMS<span className="text-[#F28C28]">HUB</span></span>
-                </div>
-                <nav className="px-4 py-4 space-y-1">
-                  {navigation.map((item) => (
-                    <Link key={item.name} href={item.href}>
-                      <a 
-                        className={cn(
-                          "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-                          (item.href === "/" ? location === "/" : location === item.href || location.startsWith(item.href + "/"))
-                            ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                            : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                        )}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                      >
-                        <item.icon className="size-4" />
-                        {item.name}
-                      </a>
-                    </Link>
-                  ))}
-                </nav>
+              <SheetContent side="left" className="w-64 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border flex flex-col">
+                <SidebarContent navigation={navigation} location={location} companyName={currentUser?.companyName ?? ""} onNavigate={() => setIsMobileMenuOpen(false)} />
               </SheetContent>
             </Sheet>
             
@@ -183,12 +126,65 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 bg-muted/20 print:overflow-visible print:p-0 print:bg-white">
+        <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 bg-background print:overflow-visible print:p-0 print:bg-white">
           <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
             {children}
           </div>
         </main>
       </div>
     </div>
+  );
+}
+
+type NavItem = { name: string; href: string; icon: ComponentType<{ className?: string }> };
+
+/** Navy sidebar: CMMSHub brand, the customer's logo and name, then the menu (orange marker on the current page). */
+function SidebarContent({ navigation, location, companyName, onNavigate }: {
+  navigation: NavItem[]; location: string; companyName: string; onNavigate?: () => void;
+}) {
+  const isActive = (href: string) => (href === "/" ? location === "/" : location === href || location.startsWith(href + "/"));
+  const itemCls = (active: boolean) => cn(
+    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F28C28]",
+    active
+      ? "bg-[#F28C28]/15 text-white font-semibold shadow-[inset_3px_0_0_#F28C28]"
+      : "text-sidebar-foreground/80 font-medium hover:bg-white/[0.07] hover:text-white",
+  );
+  const iconCls = (active: boolean) => cn("size-[18px] shrink-0", active ? "text-[#F28C28]" : "text-sidebar-foreground/60 group-hover:text-white");
+  return (
+    <>
+      <div className="px-5 pt-5 pb-4 flex items-center gap-2.5">
+        <LogoMark className="size-8 text-white" />
+        <span className="text-lg font-extrabold tracking-tight text-white" aria-label="CMMSHub">CMMS<span className="text-[#F28C28]">HUB</span></span>
+      </div>
+      <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-white/[0.08] p-2.5" data-testid="sidebar-company">
+        <CompanyLogo className="size-10" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-white">{companyName}</p>
+          <p className="text-[11px] text-sidebar-foreground/70">Maintenance</p>
+        </div>
+      </div>
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 space-y-0.5">
+        {navigation.map((item) => {
+          const active = isActive(item.href);
+          return (
+            <Link key={item.name} href={item.href}>
+              <a className={itemCls(active)} aria-current={active ? "page" : undefined} onClick={onNavigate}>
+                <item.icon className={iconCls(active)} />
+                {item.name}
+              </a>
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="p-3 border-t border-white/10 space-y-0.5">
+        <Link href="/m">
+          <a className={itemCls(false)} onClick={onNavigate}><Smartphone className={iconCls(false)} />Mobile app</a>
+        </Link>
+        <Link href="/settings">
+          <a className={itemCls(isActive("/settings"))} onClick={onNavigate}><Settings className={iconCls(isActive("/settings"))} />Settings</a>
+        </Link>
+      </div>
+    </>
   );
 }

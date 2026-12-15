@@ -53,3 +53,4 @@ SELECT report_designer FROM users LIMIT 0;
 SELECT id, company_id, name, description, spec, shared, created_by_id, created_by_name, created_at, updated_at FROM saved_reports LIMIT 0;
 SELECT pm_schedule_id FROM jobs LIMIT 0;
 SELECT id, company_id, asset_id, template_id, frequency_value, frequency_unit, mode, next_due, lead_days, assignee_id, priority, notes, active, last_job_id, last_raised_at, last_completed_at, created_by, created_at FROM pm_schedules LIMIT 0;
+SELECT company_id, content_type, data, updated_at FROM company_logos LIMIT 0;

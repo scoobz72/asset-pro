@@ -4,13 +4,15 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
   
   /* Brand Colors - Industrial Precision */
   --color-brand-blue: hsl(215 100% 45%);
-  --color-brand-orange: hsl(25 95% 50%);
+  --color-brand-navy: #1E2B5F;
+  --color-brand-orange: #F28C28;
   --color-brand-slate: hsl(215 25% 15%);
 
   --color-background: hsl(var(--background));
@@ -24,6 +26,9 @@
   
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
   
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
@@ -61,91 +66,99 @@
 }
 
 :root {
-  /* Clean, crisp technical light mode */
-  --background: 210 20% 98%;
-  --foreground: 215 25% 15%; /* Slate 900 */
+  /* CMMSHub style A: navy sidebar, cool light grey page, white cards, orange accents. */
+  --background: 220 33% 97%;      /* #F4F6FA */
+  --foreground: 225 37% 16%;      /* #1A2238 */
 
   --card: 0 0% 100%;
-  --card-foreground: 215 25% 15%;
+  --card-foreground: 225 37% 16%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 215 25% 15%;
+  --popover-foreground: 225 37% 16%;
 
-  --primary: 229 52% 25%; /* CMMSHub navy #1E2B5F */
+  --primary: 229 52% 25%;         /* CMMSHub navy #1E2B5F */
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 210 20% 94%;
-  --secondary-foreground: 215 25% 15%;
+  --brand: 30 88% 55%;            /* CMMSHub orange #F28C28 */
+  --brand-foreground: 229 52% 25%;
 
-  --muted: 210 20% 94%;
-  --muted-foreground: 215 20% 45%;
+  --secondary: 225 40% 95%;
+  --secondary-foreground: 229 52% 25%;
 
-  --accent: 210 20% 94%;
-  --accent-foreground: 215 25% 15%;
+  --muted: 220 27% 95%;
+  --muted-foreground: 222 13% 41%; /* #5B6478 */
 
-  --destructive: 0 84% 60%;
+  --accent: 226 47% 95%;          /* navy tint for hovers and selected rows */
+  --accent-foreground: 229 52% 25%;
+
+  --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
 
-  --border: 215 20% 88%;
-  --input: 215 20% 88%;
-  --ring: 229 52% 25%;
+  --border: 220 27% 92%;          /* #E6EAF1 */
+  --input: 221 25% 87%;           /* #D5DBE7 */
+  --ring: 30 88% 55%;             /* orange focus ring */
 
-  --radius: 0.375rem;
+  --radius: 0.625rem;
 
-  --chart-1: 215 100% 45%;
-  --chart-2: 25 95% 50%; /* Safety Orange */
-  --chart-3: 150 60% 40%; /* Safety Green */
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
+  --chart-1: 229 52% 35%;
+  --chart-2: 30 88% 55%;
+  --chart-3: 158 64% 38%;
+  --chart-4: 199 80% 45%;
+  --chart-5: 340 70% 55%;
 
-  /* Dark Sidebar for contrast */
-  --sidebar: 215 25% 15%; /* Slate 900 */
-  --sidebar-foreground: 210 20% 94%;
-  --sidebar-primary: 229 52% 25%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 215 25% 20%;
+  --sidebar: 229 52% 25%;         /* navy */
+  --sidebar-foreground: 227 40% 85%;
+  --sidebar-primary: 30 88% 55%;
+  --sidebar-primary-foreground: 229 52% 25%;
+  --sidebar-accent: 229 42% 31%;
   --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-border: 215 25% 20%;
-  --sidebar-ring: 229 52% 25%;
+  --sidebar-border: 229 40% 31%;
+  --sidebar-ring: 30 88% 55%;
 }
 
 .dark {
-  --background: 215 25% 10%;
-  --foreground: 210 20% 98%;
+  --background: 229 40% 8%;
+  --foreground: 220 30% 96%;
 
-  --card: 215 25% 13%;
-  --card-foreground: 210 20% 98%;
+  --card: 229 35% 12%;
+  --card-foreground: 220 30% 96%;
 
-  --popover: 215 25% 13%;
-  --popover-foreground: 210 20% 98%;
+  --popover: 229 35% 12%;
+  --popover-foreground: 220 30% 96%;
 
-  --primary: 30 89% 55%;
-  --primary-foreground: 229 52% 25%;
+  --primary: 30 88% 55%;
+  --primary-foreground: 229 52% 18%;
 
-  --secondary: 215 25% 20%;
-  --secondary-foreground: 210 20% 98%;
+  --brand: 30 88% 55%;
+  --brand-foreground: 229 52% 18%;
 
-  --muted: 215 25% 20%;
-  --muted-foreground: 215 20% 65%;
+  --secondary: 229 30% 18%;
+  --secondary-foreground: 220 30% 96%;
 
-  --accent: 215 25% 20%;
-  --accent-foreground: 210 20% 98%;
+  --muted: 229 30% 16%;
+  --muted-foreground: 223 18% 68%;
 
-  --destructive: 0 62% 30%;
+  --accent: 229 30% 20%;
+  --accent-foreground: 220 30% 96%;
+
+  --destructive: 0 62% 45%;
   --destructive-foreground: 0 0% 100%;
 
-  --border: 215 25% 20%;
-  --input: 215 25% 20%;
-  --ring: 30 89% 55%;
-  
-  --sidebar: 215 25% 13%;
-  --sidebar-foreground: 210 20% 98%;
-  --sidebar-primary: 30 89% 55%;
-  --sidebar-primary-foreground: 229 52% 25%;
-  --sidebar-accent: 215 25% 20%;
-  --sidebar-accent-foreground: 210 20% 98%;
-  --sidebar-border: 215 25% 20%;
-  --sidebar-ring: 30 89% 55%;
+  --border: 229 25% 20%;
+  --input: 229 25% 24%;
+  --ring: 30 88% 55%;
+
+  --chart-1: 226 70% 65%;
+  --chart-2: 30 88% 55%;
+
+  --sidebar: 229 45% 10%;
+  --sidebar-foreground: 227 30% 80%;
+  --sidebar-primary: 30 88% 55%;
+  --sidebar-primary-foreground: 229 52% 18%;
+  --sidebar-accent: 229 35% 16%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 229 30% 16%;
+  --sidebar-ring: 30 88% 55%;
 }
 
 @layer base {
@@ -157,6 +170,13 @@
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-semibold tracking-tight;
+  }
+  h1 {
+    @apply text-foreground;
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: hsl(30 88% 55% / 0.25);
   }
 }
 

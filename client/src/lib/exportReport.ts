@@ -13,7 +13,7 @@
 
 export type ReportFormat = "html" | "pdf" | "jpg";
 
-type Options = { title: string; subtitle?: string | null; companyName?: string | null };
+type Options = { title: string; subtitle?: string | null; companyName?: string | null; logoUrl?: string | null; logoData?: string | null };
 
 const BRAND_NAVY = "#1E2B5F";
 const BRAND_ORANGE = "#F28C28";
@@ -57,7 +57,10 @@ function headerHtml(o: Options, width: number) {
   const when = new Date().toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/London" });
   const line = [o.companyName, o.title].filter(Boolean).map((s) => escapeHtml(String(s))).join(" · ");
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid ${BRAND_NAVY};padding:0 0 12px;margin:0 0 18px;width:${width}px;box-sizing:border-box">
-  <div style="font:800 24px/1 Arial,Helvetica,sans-serif;letter-spacing:0.5px"><span style="color:${BRAND_NAVY}">CMMS</span><span style="color:${BRAND_ORANGE}">HUB</span></div>
+  <div style="display:flex;align-items:center;gap:14px">
+    ${o.logoData ? `<img src="${o.logoData}" alt="" style="height:44px;max-width:180px;object-fit:contain">` : ""}
+    <div style="font:800 ${o.logoData ? 16 : 24}px/1 Arial,Helvetica,sans-serif;letter-spacing:0.5px"><span style="color:${BRAND_NAVY}">CMMS</span><span style="color:${BRAND_ORANGE}">HUB</span></div>
+  </div>
   <div style="text-align:right;font:13px/1.4 Arial,Helvetica,sans-serif">
     <div style="font-weight:700;color:${BRAND_NAVY}">${line}</div>
     ${o.subtitle ? `<div style="color:#475569">${escapeHtml(o.subtitle)}</div>` : ""}
@@ -308,6 +311,12 @@ ${box.outerHTML}
 export async function downloadReport(el: HTMLElement, format: ReportFormat, o: Options) {
   // Let any pending layout (charts resizing etc.) settle first.
   await new Promise((r) => requestAnimationFrame(() => r(null)));
+  if (o.logoUrl && !o.logoData) {
+    try {
+      const blob = await (await fetch(o.logoUrl, { credentials: "same-origin" })).blob();
+      o = { ...o, logoData: await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); }) };
+    } catch { /* no logo: the header still shows CMMSHub */ }
+  }
   const { box, width, height } = await buildCopy(el, o);
   try {
     if (format === "html") {

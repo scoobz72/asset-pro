@@ -1,4 +1,5 @@
 import type { Express, Request, Response, NextFunction, RequestHandler } from "express";
+import { companyLogoVersion } from "./branding";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import passport from "passport";
@@ -265,8 +266,8 @@ export async function setupAuth(app: Express) {
 }
 
 async function sessionUser(user: Express.User) {
-  const company = await storage.getCompany(user.companyId);
-  return { ...user, companyName: company?.name ?? "" };
+  const [company, logoVersion] = await Promise.all([storage.getCompany(user.companyId), companyLogoVersion(user.companyId)]);
+  return { ...user, companyName: company?.name ?? "", companyLogoVersion: logoVersion };
 }
 
 /** The signed-in user's company. Only call on routes behind requireAuth. */

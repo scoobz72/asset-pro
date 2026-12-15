@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useCompanyLogoUrl } from "@/components/CompanyLogo";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "wouter";
 import { Loader2, Printer } from "lucide-react";
@@ -15,6 +16,7 @@ export default function PurchaseOrderPrint() {
   const id = decodeURIComponent(params.id ?? "");
   const { data: po, isLoading } = useQuery<PoDetail>({ queryKey: ["/api/purchase-orders", id] });
   const { data: me } = useCurrentUser();
+  const logoUrl = useCompanyLogoUrl();
   const { data: suppliersData = [] } = useSuppliers();
   const supplier = (suppliersData as any[]).find((s) => s.id === po?.supplierId);
 
@@ -42,7 +44,11 @@ export default function PurchaseOrderPrint() {
         )}
         <div className="flex items-start justify-between border-b-2 border-[#1E2B5F] pb-4 mb-4">
           <div>
-            <LogoFull className="text-2xl" />
+            {logoUrl ? (
+              <img src={logoUrl} alt={`${me?.companyName ?? ""} logo`} className="h-16 max-w-[220px] object-contain object-left" />
+            ) : (
+              <LogoFull className="text-2xl" />
+            )}
             <div className="mt-2 font-semibold">{me?.companyName ?? ""}</div>
           </div>
           <div className="text-right">

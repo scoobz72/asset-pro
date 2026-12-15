@@ -19,6 +19,7 @@ import { myDay, openJobsBoard, getTimer, startTimer, pauseTimer, stopTimer, time
 import { templates as templatesTable, jobs as jobsTable, assetAudits as assetAuditsTable, users as usersTable, pushSubscriptions as pushSubscriptionsTable, pushSubscribeSchema, notifyPrefsSchema, reportSchedules as reportSchedulesTable, reportScheduleInputSchema, savedReports as savedReportsTable, customReportParamsSchema, pmScheduleInputSchema, TRIAGE_ROLES } from "@shared/schema";
 import { sendScheduledReport, startReportScheduler } from "./reports/scheduled";
 import { listPmSchedules, createPmSchedule, updatePmSchedule, deletePmSchedule, raiseDue, onPmJobCompleted, startPpmScheduler, pmForecast } from "./jobs/ppm";
+import { registerBrandingRoutes } from "./branding";
 import { registerDocumentRoutes, removeOrphanDocuments } from "./documents";
 import { assetReport, assetReportScopeSchema } from "./reports/assetReport";
 import { registerReportDesignerRoutes } from "./reports/designerRoutes";
@@ -491,6 +492,7 @@ export async function registerRoutes(
     res.status(204).end();
   });
   registerDocumentRoutes(app);
+  registerBrandingRoutes(app, companyOf);
   registerReportDesignerRoutes(app);
   app.get("/api/asset-parts", async (req, res) => {
     res.json(await storage.getAllAssetParts(companyOf(req)));

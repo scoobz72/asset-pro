@@ -1,4 +1,5 @@
 import Layout from "@/components/Layout";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { useEffect, useMemo, useState } from "react";
 import { useMaintenanceRequests, useAssets, useJobs, useUsers } from "@/hooks/use-data";
 import { AssetPicker } from "@/components/AssetPicker";
@@ -275,11 +276,14 @@ export default function RequestPortal() {
   return (
     <Layout>
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-        <div>
+        <div className="flex items-center gap-4">
+          <CompanyLogo className="size-14 border" fallback={false} />
+          <div>
           <h1 className="text-3xl font-bold tracking-tight">Production Request Portal</h1>
           <p className="text-muted-foreground mt-1">
             Log maintenance requests in seconds. Maintenance triages them into jobs.
           </p>
+          </div>
         </div>
         {canTriage && counts.triage > 0 && (
           <Badge className="bg-amber-500 hover:bg-amber-500 text-white">{counts.triage} waiting for triage</Badge>
@@ -333,7 +337,7 @@ export default function RequestPortal() {
                   placeholder="What happened? When did it start? Any safety concerns?" className="min-h-[120px]" required />
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
-                <Button data-testid="button-submit-request" type="submit" className="gap-2" disabled={createRequestMutation.isPending}>
+                <Button data-testid="button-submit-request" type="submit" variant="brand" className="gap-2" disabled={createRequestMutation.isPending}>
                   {createRequestMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                   {createRequestMutation.isPending ? "Submitting..." : "Submit Request"}
                 </Button>

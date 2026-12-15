@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { LogoIcon } from "@/components/Logo";
@@ -63,7 +64,10 @@ export default function Today() {
   return (
     <Screen header={
       <header className="bg-[#1E2B5F] text-white flex items-center justify-between pl-4 pr-2 pt-[max(8px,env(safe-area-inset-top))] pb-1">
-        <div className="flex items-center gap-2.5"><LogoIcon className="size-8" /><span className="font-bold text-[17px]">CMMSHub</span></div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <LogoIcon className="size-8" /><span className="font-bold text-[17px]">CMMS<span className="text-[#F28C28]">HUB</span></span>
+          <CompanyLogo className="size-8 ml-1" fallback={false} />
+        </div>
         <div className="flex items-center">
           <button type="button" aria-label="Refresh" onClick={() => refetch()} className="size-11 flex items-center justify-center rounded-lg active:bg-white/10">
             <Icon name="refresh" className={cn("size-5", isFetching && "animate-spin")} />
