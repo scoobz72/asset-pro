@@ -66,8 +66,8 @@
 }
 
 :root {
-  /* CMMSHub style A: navy sidebar, cool light grey page, white cards, orange accents. */
-  --background: 220 33% 97%;      /* #F4F6FA */
+  /* CMMSHub style B (light and airy): white sidebar with navy pill, pale page, soft white cards, orange accents. */
+  --background: 225 43% 98%;      /* #F8F9FC */
   --foreground: 225 37% 16%;      /* #1A2238 */
 
   --card: 0 0% 100%;
@@ -106,13 +106,13 @@
   --chart-4: 199 80% 45%;
   --chart-5: 340 70% 55%;
 
-  --sidebar: 229 52% 25%;         /* navy */
-  --sidebar-foreground: 227 40% 85%;
-  --sidebar-primary: 30 88% 55%;
-  --sidebar-primary-foreground: 229 52% 25%;
-  --sidebar-accent: 229 42% 31%;
-  --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-border: 229 40% 31%;
+  --sidebar: 0 0% 100%;           /* white */
+  --sidebar-foreground: 225 24% 30%; /* #3B4560 */
+  --sidebar-primary: 229 52% 25%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 226 47% 95%;
+  --sidebar-accent-foreground: 229 52% 25%;
+  --sidebar-border: 222 30% 94%;
   --sidebar-ring: 30 88% 55%;
 }
 
