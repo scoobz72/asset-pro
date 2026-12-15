@@ -27,7 +27,7 @@ import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock
 import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
-  reorderSuggestions, createFromReorder, onOrderByPart,
+  reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom,
 } from "./purchasing/po";
 import { quoteRate } from "./purchasing/rates";
 import { db } from "./db";
@@ -839,6 +839,10 @@ export async function registerRoutes(
     if (!data) return;
     res.status(201).json(await createFromReorder(companyOf(req), data.items, poActor(req)));
   }));
+  /** Outstanding on open POs per part and store room, keyed "partId@storeRoomId". */
+  app.get("/api/purchasing/on-order-rooms", async (req, res) => {
+    res.json(Object.fromEntries(await onOrderByPartRoom(companyOf(req))));
+  });
   app.get("/api/purchasing/on-order", async (req, res) => {
     res.json(Object.fromEntries(await onOrderByPart(companyOf(req))));
   });

@@ -4,7 +4,9 @@
  */
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search, Trash2, Warehouse } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, Loader2, Pencil, Plus, Search, ShoppingCart, Trash2, Warehouse, X } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ReplenishDialog, type ReplenishLine } from "@/components/ReplenishDialog";
 import Layout from "@/components/Layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,13 @@ export default function StoreRooms() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [roomForm, setRoomForm] = useState<RoomForm | null>(null);
   const [binForm, setBinForm] = useState<BinForm | null>(null);
+  // Ticked items to replenish, keyed "partId@storeRoomId" (can span store rooms).
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [replenishing, setReplenishing] = useState(false);
+  const keyOf = (r: { partId: string; storeRoomId: string }) => `${r.partId}@${r.storeRoomId}`;
+  const isLowRow = (r: { stock: number; minStock: number }) => r.stock <= 0 || (r.minStock > 0 && r.stock < r.minStock);
+  const tick = (rows: { partId: string; storeRoomId: string }[], on: boolean) =>
+    setPicked((x) => { const next = { ...x }; for (const r of rows) { if (on) next[keyOf(r)] = true; else delete next[keyOf(r)]; } return next; });
 
   const createRoom = useCreateMutation("/api/store-rooms", KEYS);
   const updateRoom = useUpdateMutation("/api/store-rooms", KEYS);
@@ -76,6 +85,8 @@ export default function StoreRooms() {
     low: shown.reduce((n, s) => n + s.low.length, 0),
     value: shown.reduce((n, s) => n + s.value, 0),
   };
+  const pickedLines: ReplenishLine[] = stockRows.filter((r) => picked[keyOf(r)]).map((row) => ({ row, part: partById.get(row.partId) }));
+  const allLowShown = shown.flatMap((x) => x.held.filter(isLowRow));
   const fail = (title: string) => (err: unknown) => toast({ title, description: err instanceof Error ? err.message : String(err), variant: "destructive" });
 
   const saveRoom = async () => {
@@ -132,6 +143,9 @@ export default function StoreRooms() {
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="Search store rooms, bins or parts…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-search-store-rooms" />
         </div>
+        <Button variant="outline" disabled={allLowShown.length === 0} onClick={() => tick(allLowShown, true)} data-testid="button-tick-all-low">
+          <ListChecks /> Tick all low stock ({allLowShown.length})
+        </Button>
         {sites.length > 1 && (
           <Select value={siteId} onValueChange={setSiteId}>
             <SelectTrigger className="w-48" aria-label="Site"><SelectValue /></SelectTrigger>
@@ -175,6 +189,12 @@ export default function StoreRooms() {
                       <Badge variant="outline">£{Math.round(value).toLocaleString("en-GB")}</Badge>
                     </div>
                     <div className="flex gap-1">
+                      {(low.length > 0 || out.length > 0) && (
+                        <Button size="sm" variant="outline" onClick={() => { tick(held.filter(isLowRow), true); setOpen((x) => ({ ...x, [room.id]: true })); }}
+                          data-testid={`button-tick-low-${room.id}`}>
+                          <ListChecks /> Tick low stock
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" onClick={() => setBinForm({ storeRoomId: room.id, id: "", description: "" })}><Plus /> Bin</Button>
                       <Button size="icon" variant="ghost" aria-label={`Edit ${room.name}`} onClick={() => setRoomForm({ mode: "edit", id: room.id, name: room.name, siteId: room.siteId })}><Pencil /></Button>
                       {canDelete && <Button size="icon" variant="ghost" aria-label={`Delete ${room.name}`} onClick={() => removeRoom(room)}><Trash2 /></Button>}
@@ -211,6 +231,11 @@ export default function StoreRooms() {
                           <Table>
                             <TableHeader>
                               <TableRow>
+                                <TableHead className="w-10">
+                                  <Checkbox aria-label={`Tick every part in ${room.name}`}
+                                    checked={sorted.length > 0 && sorted.every((r) => picked[keyOf(r)]) ? true : sorted.some((r) => picked[keyOf(r)]) ? "indeterminate" : false}
+                                    onCheckedChange={(v) => tick(sorted, v === true)} />
+                                </TableHead>
                                 <TableHead>Part</TableHead>
                                 <TableHead>Name</TableHead>
                                 <TableHead>Bin</TableHead>
@@ -227,7 +252,11 @@ export default function StoreRooms() {
                                 const others = stockRows.filter((x) => x.partId === r.partId && x.storeRoomId !== room.id);
                                 return (
                                   <Fragment key={r.partId}>
-                                    <TableRow>
+                                    <TableRow data-state={picked[keyOf(r)] ? "selected" : undefined} className="data-[state=selected]:bg-accent/60">
+                                      <TableCell>
+                                        <Checkbox checked={!!picked[keyOf(r)]} aria-label={`Replenish ${part?.name ?? r.partId} in ${room.name}`}
+                                          onCheckedChange={(v) => tick([r], v === true)} data-testid={`checkbox-replenish-${r.partId}-${room.id}`} />
+                                      </TableCell>
                                       <TableCell className="font-mono text-xs">{r.partId}</TableCell>
                                       <TableCell className="font-medium">
                                         {part?.name ?? r.partId}
@@ -260,6 +289,20 @@ export default function StoreRooms() {
           })}
         </div>
       )}
+
+      {pickedLines.length > 0 && (
+        <div className="sticky bottom-4 z-20 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-[0_8px_24px_rgba(16,24,40,0.18)]" role="region" aria-label="Replenish selection">
+            <span className="text-sm font-semibold">
+              {pickedLines.length} item{pickedLines.length === 1 ? "" : "s"} ticked
+              <span className="font-normal text-muted-foreground"> · {new Set(pickedLines.map((l) => l.row.storeRoomId)).size} store room{new Set(pickedLines.map((l) => l.row.storeRoomId)).size === 1 ? "" : "s"}</span>
+            </span>
+            <Button variant="brand" onClick={() => setReplenishing(true)} data-testid="button-replenish-selected"><ShoppingCart /> Replenish…</Button>
+            <Button variant="ghost" size="sm" onClick={() => setPicked({})}><X /> Clear</Button>
+          </div>
+        </div>
+      )}
+      <ReplenishDialog open={replenishing} onOpenChange={setReplenishing} lines={pickedLines} onCreated={() => setPicked({})} />
 
       <Dialog open={!!roomForm} onOpenChange={(o) => { if (!o) setRoomForm(null); }}>
         <DialogContent>

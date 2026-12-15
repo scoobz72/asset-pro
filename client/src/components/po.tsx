@@ -130,7 +130,7 @@ export function useLatestRate(currency: string) {
 }
 
 export function invalidatePurchasing(id?: string) {
-  for (const key of ["/api/purchase-orders", "/api/supplier-invoices", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/inventory", "/api/part-stock", "/api/transactions", "/api/dashboard/summary"]) {
+  for (const key of ["/api/purchase-orders", "/api/supplier-invoices", "/api/purchasing/reorder", "/api/purchasing/on-order", "/api/purchasing/on-order-rooms", "/api/inventory", "/api/part-stock", "/api/transactions", "/api/dashboard/summary"]) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
   if (id) queryClient.invalidateQueries({ queryKey: ["/api/purchase-orders", id] });
