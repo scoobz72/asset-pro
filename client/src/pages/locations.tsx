@@ -49,7 +49,8 @@ function RecordDialog({ state, onClose }: { state: DialogState | null; onClose: 
   }
   if (!state) return null;
 
-  const missing = state.fields.some((f) => f.required && !(values[f.key] ?? "").trim());
+  // The ID can't be changed once created, so it isn't on the edit form and isn't required there.
+  const missing = state.fields.some((f) => f.required && !(f.idField && state.isEdit) && !(values[f.key] ?? "").trim());
 
   const handleSubmit = async () => {
     setPending(true);
