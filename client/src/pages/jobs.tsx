@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { 
@@ -63,6 +64,14 @@ export default function Jobs() {
   const [searchTerm, setSearchTerm] = useSearchParam();
   const STATUSES = ["Not completed", "Overdue", "Open", "Scheduled", "In Progress", "Completed"];
   const [statusFilter, setStatusFilter] = useUrlFilter<string | null>("status", (raw) => (raw && STATUSES.includes(raw) ? raw : null));
+  // "Hide completed" is remembered on this device. Choosing the Completed status shows them regardless.
+  const [hideCompleted, setHideCompletedState] = useState<boolean>(() => {
+    try { return localStorage.getItem("jobs.hideCompleted") === "1"; } catch { return false; }
+  });
+  const setHideCompleted = (v: boolean) => {
+    setHideCompletedState(v);
+    try { localStorage.setItem("jobs.hideCompleted", v ? "1" : "0"); } catch { /* private mode */ }
+  };
   // ?within=7 (days): jobs completed — or, for other statuses, raised — in the last N days.
   const [withinDays, setWithinDays] = useUrlFilter<string | null>("within", (raw) => (raw && /^\d{1,3}$/.test(raw) ? raw : null));
   const [createOpen, setCreateOpen] = useState(false);
@@ -110,6 +119,7 @@ export default function Jobs() {
     const asset = assetsList.find((a) => a.id === job.assetId);
     const assignee = usersList.find((u) => u.id === job.assigneeId);
     const todayUk = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+    if (hideCompleted && job.status === "Completed" && statusFilter !== "Completed") return false;
     const matchesStatus = !statusFilter ? true
       : statusFilter === "Not completed" ? job.status !== "Completed"
       : statusFilter === "Overdue" ? job.status !== "Completed" && !!job.dueDate && String(job.dueDate).slice(0, 10) < todayUk
@@ -373,9 +383,13 @@ export default function Jobs() {
             data-testid="input-search-jobs"
           />
         </div>
+        <label className="ml-auto flex items-center gap-2 text-sm font-medium whitespace-nowrap cursor-pointer select-none">
+          <Switch checked={hideCompleted} onCheckedChange={setHideCompleted} data-testid="switch-hide-completed" />
+          Hide completed
+        </label>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="ml-auto" data-testid="button-filter-status">
+            <Button variant="outline" data-testid="button-filter-status">
               <Filter className="mr-2 size-4" />
               {statusFilter ? `Status: ${statusFilter}` : "Status"}
             </Button>

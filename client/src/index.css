@@ -66,7 +66,7 @@
 }
 
 :root {
-  /* CMMSHub style C (bold header): navy top bar and title band, white sidebar, crisp white cards, orange accents. */
+  /* CMMSHub style C (bold header): navy top bar, title band and sidebar, crisp white cards, orange accents. */
   --background: 220 27% 96%;      /* #F2F4F8 */
   --foreground: 225 37% 16%;      /* #1A2238 */
 
@@ -106,13 +106,13 @@
   --chart-4: 199 80% 45%;
   --chart-5: 340 70% 55%;
 
-  --sidebar: 0 0% 100%;           /* white */
-  --sidebar-foreground: 225 24% 30%; /* #3B4560 */
-  --sidebar-primary: 229 52% 25%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 226 47% 95%;
-  --sidebar-accent-foreground: 229 52% 25%;
-  --sidebar-border: 222 30% 94%;
+  --sidebar: 229 52% 25%;         /* navy, white text */
+  --sidebar-foreground: 227 40% 88%;
+  --sidebar-primary: 30 88% 55%;
+  --sidebar-primary-foreground: 229 52% 25%;
+  --sidebar-accent: 229 42% 31%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 229 40% 31%;
   --sidebar-ring: 30 88% 55%;
 }
 
@@ -223,9 +223,9 @@
 @media screen {
   .app-topbar { background: #1E2B5F; color: #fff; border-color: #1E2B5F; }
   .dark .app-topbar { background: #111A3D; border-color: #111A3D; }
-  .app-topbar button[data-variant="ghost"]:not(:is(.bg-popover, .bg-card) *) { color: #fff; }
-  .app-topbar button[data-variant="ghost"]:not(:is(.bg-popover, .bg-card) *):hover { background: rgb(255 255 255 / 0.1); color: #fff; }
-  .app-topbar .text-muted-foreground:not(:is(.bg-popover, .bg-card) *) { color: rgb(255 255 255 / 0.72); }
+  .app-topbar button[data-variant="ghost"]:not(.app-topbar :is(.bg-popover, .bg-card) *) { color: #fff; }
+  .app-topbar button[data-variant="ghost"]:not(.app-topbar :is(.bg-popover, .bg-card) *):hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+  .app-topbar .text-muted-foreground:not(.app-topbar :is(.bg-popover, .bg-card) *) { color: rgb(255 255 255 / 0.72); }
   .app-topbar input {
     background: rgb(255 255 255 / 0.1) !important; color: #fff;
     border: 1px solid rgb(255 255 255 / 0.2) !important;
@@ -236,13 +236,13 @@
   /* The first block of each page (title, description, page buttons) sits on the navy band. */
   .page-band { background: #1E2B5F; }
   .dark .page-band { background: #111A3D; }
-  [data-band-head] :is(h1, h2, h3, label):not(:is(.bg-card, .bg-popover, .bg-background) *) { color: #fff; }
-  [data-band-head] :is(p, .text-muted-foreground):not(:is(.bg-card, .bg-popover, .bg-background, button) *) { color: #C9D0E6; }
+  [data-band-head] :is(h1, h2, h3, label):not([data-band-head] :is(.bg-card, .bg-popover, .bg-background) *) { color: #fff; }
+  [data-band-head] :is(p, .text-muted-foreground):not([data-band-head] :is(.bg-card, .bg-popover, .bg-background, button) *) { color: #C9D0E6; }
   [data-band-head] button[data-variant="default"] { background: #fff; color: #1E2B5F; border-color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
   [data-band-head] button[data-variant="default"]:hover { background: #EEF1F8; }
   [data-band-head] button[data-variant="outline"] { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.3); box-shadow: none; }
   [data-band-head] button[data-variant="outline"]:hover { background: rgb(255 255 255 / 0.2); }
   [data-band-head] button:is([data-variant="ghost"], [data-variant="link"]) { color: #fff; }
   [data-band-head] button[data-variant="ghost"]:hover { background: rgb(255 255 255 / 0.1); }
-  [data-band-head] a:not([data-variant]):not(:is(.bg-card, .bg-popover) *) { color: #fff; }
+  [data-band-head] a:not([data-variant]):not([data-band-head] :is(.bg-card, .bg-popover) *) { color: #fff; }
 }
