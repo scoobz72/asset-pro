@@ -181,10 +181,72 @@ export function updateDraft(companyId: number, id: string, input: PoDraftInput, 
     allow(po, "edit");
     mustManage(po, actor);
     const { fields, lines } = await draftFields(tx, companyId, input);
-    await tx.update(purchaseOrders).set({ ...fields, exchangeRate: null, rateDate: null, rateSource: null, totalHome: null })
-      .where(and(eq(purchaseOrders.companyId, companyId), eq(purchaseOrders.id, id)));
+    const where = and(eq(purchaseOrders.companyId, companyId), eq(purchaseOrders.id, id));
+    if (po.status === "Pending Approval") {
+      // Still awaiting approval: the approver sees the new version, valued again at today's rate.
+      const q = await resolveRate(tx, fields.currency, actor, null);
+      await tx.update(purchaseOrders).set({
+        ...fields, exchangeRate: q.rate.toFixed(8), rateDate: q.rateDate, rateSource: q.source, totalHome: round2(Number(fields.total) * q.rate).toFixed(2),
+      }).where(where);
+    } else {
+      await tx.update(purchaseOrders).set({ ...fields, exchangeRate: null, rateDate: null, rateSource: null, totalHome: null }).where(where);
+    }
     await writeLines(tx, companyId, id, lines);
-    await logEvent(tx, companyId, id, actor, "Edited", `${lines.length} line(s), ${formatMoney(fields.total, fields.currency)}`);
+    await logEvent(tx, companyId, id, actor, po.status === "Pending Approval" ? "Edited while awaiting approval" : "Edited",
+      `${lines.length} line(s), ${formatMoney(fields.total, fields.currency)}`);
+    return getPoIn(tx, companyId, id);
+  });
+}
+
+/**
+ * Adds stock lines to a PO that isn't approved yet (Draft, Rejected or awaiting approval).
+ * A part already on the PO for the same store room has its quantity increased. Prices come
+ * from the part's unit cost in the PO's currency. Only the person who raised the PO can add to
+ * it; an approved PO must be amended first (and then approved again).
+ */
+export function addLines(companyId: number, id: string, items: { partId: string; quantity: number; storeRoomId?: string | null }[], actor: PoActor) {
+  return db.transaction(async (tx) => {
+    const po = await lockPo(tx, companyId, id);
+    allow(po, "edit");
+    // Only whoever raised the PO adds to it.
+    if (po.createdById === null || po.createdById !== actor.id) throw new PoError("Only the person who raised this PO can add to it.", 403);
+    const existing = await tx.select().from(purchaseOrderLines)
+      .where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, id)))
+      .orderBy(asc(purchaseOrderLines.lineNo));
+    const lines: PoDraftInput["lines"] = existing.map((l) => ({
+      partId: l.partId, description: l.description, quantity: l.quantity, unitPrice: Number(l.unitPrice), binId: l.binId, storeRoomId: l.storeRoomId,
+    }));
+    const partRows = await tx.select().from(inventory).where(and(eq(inventory.companyId, companyId), inArray(inventory.id, items.map((i) => i.partId))));
+    const q = await quoteRate(tx, po.currency, ukToday());
+    const added: string[] = [];
+    for (const item of items) {
+      const part = partRows.find((p) => p.id === item.partId);
+      if (!part) throw new PoError(`Part ${item.partId} not found`, 404);
+      const same = lines.find((l) => l.partId === item.partId && (l.storeRoomId ?? null) === (item.storeRoomId ?? null));
+      if (same) {
+        same.quantity += item.quantity;
+      } else {
+        const cost = part.unitCost === null || !q ? 0 : Math.round((Number(part.unitCost) / q.rate) * 10000) / 10000;
+        lines.push({ partId: part.id, description: null, quantity: item.quantity, unitPrice: cost, storeRoomId: item.storeRoomId ?? null });
+      }
+      added.push(`${item.quantity} × ${part.id}`);
+    }
+    const input: PoDraftInput = {
+      supplierId: po.supplierId!, currency: po.currency as PoDraftInput["currency"], jobId: po.jobId ?? null,
+      expectedDate: po.expectedDate ?? null, notes: po.notes ?? null, lines,
+    };
+    const { fields, lines: valid } = await draftFields(tx, companyId, input);
+    const where = and(eq(purchaseOrders.companyId, companyId), eq(purchaseOrders.id, id));
+    if (po.status === "Pending Approval") {
+      const rate = await resolveRate(tx, fields.currency, actor, null);
+      await tx.update(purchaseOrders).set({
+        ...fields, exchangeRate: rate.rate.toFixed(8), rateDate: rate.rateDate, rateSource: rate.source, totalHome: round2(Number(fields.total) * rate.rate).toFixed(2),
+      }).where(where);
+    } else {
+      await tx.update(purchaseOrders).set({ ...fields, exchangeRate: null, rateDate: null, rateSource: null, totalHome: null }).where(where);
+    }
+    await writeLines(tx, companyId, id, valid);
+    await logEvent(tx, companyId, id, actor, po.status === "Pending Approval" ? "Lines added while awaiting approval" : "Lines added", added.join(", "));
     return getPoIn(tx, companyId, id);
   });
 }
@@ -247,6 +309,23 @@ export function runAction(companyId: number, id: string, action: Exclude<PoActio
         }).where(where);
         await logEvent(tx, companyId, id, actor, "Recalled (approval cleared)", note);
         break;
+      case "amend": {
+        // Only whoever raised the PO can change it once approved, and it must be approved again.
+        if (po.createdById === null || po.createdById !== actor.id) {
+          throw new PoError("Only the person who raised this PO can amend it after approval.", 403);
+        }
+        const [{ received }] = await tx.select({ received: sql<number>`coalesce(sum(${purchaseOrderLines.quantityReceived}), 0)::int` })
+          .from(purchaseOrderLines).where(and(eq(purchaseOrderLines.companyId, companyId), eq(purchaseOrderLines.poId, id)));
+        if (Number(received) > 0) throw new PoError("Goods have already been delivered against this PO, so it can't be amended. Raise a new PO for anything extra.", 409);
+        const wasSent = po.status === "Awaiting Delivery";
+        await tx.update(purchaseOrders).set({
+          status: "Draft", approvedById: null, approvedAt: null, submittedAt: null, sentById: null, sentAt: null,
+          exchangeRate: null, rateDate: null, rateSource: null, totalHome: null,
+        }).where(where);
+        await logEvent(tx, companyId, id, actor, "Amending: back to Draft, approval cleared",
+          [wasSent ? "It had already been sent to the supplier: send the amended PO again once it's approved" : null, note].filter(Boolean).join(" · ") || null);
+        break;
+      }
       case "send":
         mustManage(po, actor);
         await tx.update(purchaseOrders).set({ status: "Awaiting Delivery", sentById: actor.id, sentAt: new Date() }).where(where);

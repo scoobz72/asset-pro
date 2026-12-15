@@ -5,16 +5,19 @@
 import { PRIVILEGED_ROLES, ADMIN_ROLES } from "@shared/schema";
 import type { PoStatus } from "@shared/constants";
 
-export type PoAction = "edit" | "submit" | "withdraw" | "approve" | "reject" | "recall" | "send" | "receive" | "close" | "cancel"
+export type PoAction = "edit" | "submit" | "withdraw" | "approve" | "reject" | "recall" | "amend" | "send" | "receive" | "close" | "cancel"
   | "invoice" | "invoiced" | "reopenInvoicing";
 
 export const ALLOWED_FROM: Record<PoAction, readonly PoStatus[]> = {
-  edit: ["Draft", "Rejected"],
+  /** Until it's approved a PO can be changed (while awaiting approval it stays awaiting approval). */
+  edit: ["Draft", "Rejected", "Pending Approval"],
   submit: ["Draft", "Rejected"],
   withdraw: ["Pending Approval"],
   approve: ["Pending Approval"],
   reject: ["Pending Approval"],
   recall: ["Approved"],
+  /** After approval, changing the order means taking it back to Draft and submitting it again. */
+  amend: ["Approved", "Awaiting Delivery"],
   send: ["Approved"],
   receive: ["Awaiting Delivery", "Partial Delivery"],
   close: ["Partial Delivery"],
@@ -26,7 +29,7 @@ export const ALLOWED_FROM: Record<PoAction, readonly PoStatus[]> = {
 
 const ACTION_LABEL: Record<PoAction, string> = {
   edit: "edited", submit: "submitted", withdraw: "withdrawn", approve: "approved", reject: "rejected",
-  recall: "recalled", send: "marked as sent", receive: "received against", close: "closed", cancel: "cancelled",
+  recall: "recalled", amend: "amended", send: "marked as sent", receive: "received against", close: "closed", cancel: "cancelled",
   invoice: "invoiced against", invoiced: "marked as fully invoiced", reopenInvoicing: "reopened for invoicing",
 };
 
@@ -36,6 +39,12 @@ export function checkTransition(status: string, action: PoAction): string | null
   if (action === "invoice" && status === "Awaiting Delivery") return "Nothing has been delivered on this PO yet. Book the delivery in before entering the invoice.";
   if (action === "invoiced" && (status === "Awaiting Delivery" || status === "Partial Delivery")) {
     return "A PO can only be marked fully invoiced once it is fully delivered (or closed short).";
+  }
+  if (action === "amend" && ["Partial Delivery", "Fully Delivered", "Fully Invoiced", "Closed"].includes(status)) {
+    return "Goods have already been delivered against this PO, so it can't be amended. Raise a new PO for anything extra.";
+  }
+  if (action === "edit" && ["Approved", "Awaiting Delivery"].includes(status)) {
+    return "This PO has been approved, so it can't be edited directly. Use Amend: it goes back to Draft and must be submitted for approval again.";
   }
   if (action === "recall" && ["Awaiting Delivery", "Partial Delivery", "Fully Delivered", "Fully Invoiced", "Closed"].includes(status)) {
     return "This PO has already been sent to the supplier, so it can't be recalled. Cancel it with the supplier instead.";

@@ -7,6 +7,7 @@ import { Link } from "wouter";
 import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, Loader2, Pencil, Plus, Search, ShoppingCart, Trash2, Warehouse, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReplenishDialog, type ReplenishLine } from "@/components/ReplenishDialog";
+import { StoreRoomFilter } from "@/components/StoreRoomFilter";
 import Layout from "@/components/Layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ export default function StoreRooms() {
   const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
 
   const [siteId, setSiteId] = useState(ALL);
+  const [roomFilter, setRoomFilter] = useState<string[] | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [roomForm, setRoomForm] = useState<RoomForm | null>(null);
@@ -76,6 +78,7 @@ export default function StoreRooms() {
 
   const shown = summary.filter(({ room, held, bins: roomBins }) =>
     (siteId === ALL || room.siteId === siteId) &&
+    (!roomFilter || roomFilter.includes(room.id)) &&
     (!q.trim() || matchesSearch(q, room.id, room.name, siteName(room.siteId), ...roomBins.map((b) => b.id),
       ...held.map((r) => `${r.partId} ${partById.get(r.partId)?.name ?? ""}`))));
 
@@ -143,6 +146,7 @@ export default function StoreRooms() {
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="Search store rooms, bins or parts…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-search-store-rooms" />
         </div>
+        <StoreRoomFilter value={roomFilter} onChange={setRoomFilter} />
         <Button variant="outline" disabled={allLowShown.length === 0} onClick={() => tick(allLowShown, true)} data-testid="button-tick-all-low">
           <ListChecks /> Tick all low stock ({allLowShown.length})
         </Button>

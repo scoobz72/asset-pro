@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useBins, useInventory, usePartStock, type PartStockRow } from "@/hooks/use-data";
+import { RoomFilterSheet } from "./Stores";
 import { matchesSearch } from "@/lib/search";
 import { HOME_CURRENCY, formatMoney } from "@shared/constants";
 import { cn } from "@/lib/utils";
@@ -48,18 +49,39 @@ export function StockList() {
   const { data: common = [] } = useQuery<Common>({ queryKey: ["/api/assets", enc(assetId ?? ""), "common-parts"], enabled: !!assetId });
   const [q, setQ] = useState("");
   const [lowOnly, setLowOnly] = useState(params.get("low") === "1");
-  const list = useMemo(() => (parts as Part[])
+  // Store room filter (null = all): parts kept in the ticked rooms, with their stock there.
+  const [roomFilter, setRoomFilter] = useState<string[] | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const { data: stockRows = [] } = usePartStock();
+  const { data: binsData = [] } = useBins();
+  const scopedParts = useMemo(() => {
+    if (!roomFilter) return parts as Part[];
+    const binRoom = new Map((binsData as { id: string; storeRoomId: string }[]).map((b) => [b.id, b.storeRoomId]));
+    return (parts as Part[]).flatMap((p) => {
+      const held = stockRows.filter((r) => r.partId === p.id);
+      if (!held.length) return p.binId && roomFilter.includes(binRoom.get(p.binId) ?? "") ? [p] : [];
+      const inRooms = held.filter((r) => roomFilter.includes(r.storeRoomId));
+      if (!inRooms.length) return [];
+      return [{ ...p, stock: inRooms.reduce((n, r) => n + r.stock, 0), minStock: inRooms.reduce((n, r) => n + r.minStock, 0), binId: inRooms.length === 1 ? inRooms[0].binId : p.binId }];
+    });
+  }, [parts, stockRows, binsData, roomFilter]);
+  const list = useMemo(() => scopedParts
     .filter((p) => (!lowOnly || p.stock <= p.minStock) && matchesSearch(q, p.id, p.name, p.category, p.manufacturerPartNo, p.binId))
-    .slice(0, 100), [parts, q, lowOnly]);
-  const lowCount = (parts as Part[]).filter((p) => p.stock <= p.minStock).length;
+    .slice(0, 100), [scopedParts, q, lowOnly]);
+  const lowCount = scopedParts.filter((p) => p.stock <= p.minStock).length;
 
   return (
     <Screen header={<TopBar title="Stock" sub={assetId ? `Parts for ${assetId}` : `${(parts as Part[]).length} parts`} />}>
       <div className="p-4 flex flex-col gap-2.5">
         <SearchBox value={q} onChange={setQ} placeholder="Part name, number or bin" />
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <button type="button" aria-pressed={lowOnly} onClick={() => setLowOnly(!lowOnly)} className={cn("min-h-9 px-3 rounded-full text-sm font-semibold", lowOnly ? "bg-[#1E2B5F] text-white" : "bg-white")}>Low stock {lowCount}</button>
+          <button type="button" onClick={() => setFilterOpen(true)} className={cn("min-h-9 px-3 rounded-full text-sm font-semibold", roomFilter ? "bg-[#1E2B5F] text-white" : "bg-white")}>
+            {roomFilter ? `${roomFilter.length} store room${roomFilter.length === 1 ? "" : "s"}` : "All store rooms"}
+          </button>
+          <Link href="/m/stores" className="min-h-9 px-3 rounded-full text-sm font-semibold bg-white inline-flex items-center gap-1"><Icon name="box" className="size-4" /> Store rooms</Link>
         </div>
+        <RoomFilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} value={roomFilter} onChange={setRoomFilter} />
         {assetId && common.length > 0 && !q && (
           <>
             <h2 className="text-[13px] font-semibold text-[#4B5E73] mt-1">Often used on {assetId}</h2>

@@ -23,7 +23,7 @@ import {
   invalidatePurchasing, useLatestRate, type PoDetail, type PoInvoice,
 } from "@/components/po";
 
-type Action = "submit" | "withdraw" | "approve" | "reject" | "recall" | "send" | "close" | "cancel" | "invoiced" | "reopenInvoicing";
+type Action = "submit" | "withdraw" | "approve" | "reject" | "recall" | "amend" | "send" | "close" | "cancel" | "invoiced" | "reopenInvoicing";
 
 const ACTIONS: Record<Action, { title: string; button: string; description: string; noteLabel?: string; noteRequired?: boolean; danger?: boolean }> = {
   submit: { title: "Submit for approval", button: "Submit", description: "The lines are locked and the exchange rate is fixed now.", noteLabel: "Note for the approver (optional)" },
@@ -31,6 +31,7 @@ const ACTIONS: Record<Action, { title: string; button: string; description: stri
   approve: { title: "Approve purchase order", button: "Approve", description: "Approves the PO for sending to the supplier.", noteLabel: "Note (optional)" },
   reject: { title: "Reject purchase order", button: "Reject", description: "The PO goes back to the requester to change.", noteLabel: "Reason", noteRequired: true, danger: true },
   recall: { title: "Recall approved PO", button: "Recall", description: "The approval is cleared and the PO goes back to Draft. It will need approving again. This is only possible until it's sent to the supplier.", noteLabel: "Reason (optional)" },
+  amend: { title: "Amend approved PO", button: "Amend", description: "The approval is cleared and the PO goes back to Draft so you can change or add to it. You'll then need to submit it for approval again. If it was already sent to the supplier, send the amended PO again once it's approved.", noteLabel: "What's changing (optional)" },
   send: { title: "Mark as sent to supplier", button: "Mark as sent", description: "The PO becomes Awaiting Delivery and can't be recalled after this. Print or save the PDF to send it.", noteLabel: "How it was sent (optional), e.g. emailed to orders@…" },
   close: { title: "Close short", button: "Close PO", description: "Cancels every quantity still outstanding and closes the PO. What was delivered can still be invoiced.", noteLabel: "Reason (optional)", danger: true },
   invoiced: { title: "Mark fully invoiced", button: "Mark fully invoiced", description: "Confirms every delivered item has been invoiced. The PO is then complete.", noteLabel: "Note (optional), e.g. passed to accounts for payment" },
@@ -38,7 +39,7 @@ const ACTIONS: Record<Action, { title: string; button: string; description: stri
   cancel: { title: "Cancel purchase order", button: "Cancel PO", description: "Cancels the whole PO. This can't be undone.", noteLabel: "Reason", noteRequired: true, danger: true },
 };
 
-function ActionDialog({ po, action, onClose, privileged }: { po: PoDetail; action: Action | null; onClose: () => void; privileged: boolean }) {
+function ActionDialog({ po, action, onClose, privileged, onDone }: { po: PoDetail; action: Action | null; onClose: () => void; privileged: boolean; onDone?: (action: Action) => void }) {
   const { toast } = useToast();
   const [note, setNote] = useState("");
   const [rate, setRate] = useState("");
@@ -58,6 +59,7 @@ function ActionDialog({ po, action, onClose, privileged }: { po: PoDetail; actio
       toast({ title: `${po.id}: ${spec.button.toLowerCase()} done` });
       setNote(""); setRate("");
       onClose();
+      onDone?.(action);
     } catch (err) {
       toast({ title: `Couldn't ${spec.button.toLowerCase()}`, description: errorMessage(err), variant: "destructive" });
     } finally {
@@ -506,7 +508,17 @@ export default function PurchaseOrderPage() {
   const foreign = po.currency !== HOME_CURRENCY;
 
   const buttons: { key: string; show: boolean; node: ReactElement }[] = [
-    { key: "edit", show: canManage && ["Draft", "Rejected"].includes(po.status), node: <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="mr-2 size-4" />Edit</Button> },
+    // Editable until approved (awaiting approval included). After that: greyed out, and only the person who raised it can amend it.
+    { key: "edit", show: canManage && ["Draft", "Rejected", "Pending Approval"].includes(po.status), node: <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-po-edit"><Pencil className="mr-2 size-4" />{po.status === "Pending Approval" ? "Edit / add lines" : "Edit"}</Button> },
+    { key: "edit-locked", show: canManage && ["Approved", "Awaiting Delivery", "Partial Delivery", "Fully Delivered", "Closed", "Fully Invoiced"].includes(po.status),
+      node: (
+        <span title={po.status === "Approved" || (po.status === "Awaiting Delivery" && nothingReceived)
+          ? (isCreator ? "Approved: use Amend to change it (it will need approving again)" : "Approved: only the person who raised it can amend it")
+          : "Goods have been delivered: raise a new PO for anything extra"}>
+          <Button variant="outline" disabled aria-disabled data-testid="button-po-edit-locked"><Lock className="mr-2 size-4" />Edit</Button>
+        </span>
+      ) },
+    { key: "amend", show: isCreator && ["Approved", "Awaiting Delivery"].includes(po.status) && nothingReceived, node: <Button variant="outline" onClick={() => setAction("amend")} data-testid="button-po-amend"><Pencil className="mr-2 size-4" />Amend (needs re-approval)</Button> },
     { key: "submit", show: canManage && ["Draft", "Rejected"].includes(po.status), node: <Button onClick={() => setAction("submit")} data-testid="button-po-submit"><Send className="mr-2 size-4" />Submit for approval</Button> },
     { key: "withdraw", show: canManage && po.status === "Pending Approval", node: <Button variant="outline" onClick={() => setAction("withdraw")}><Undo2 className="mr-2 size-4" />Withdraw</Button> },
     { key: "approve", show: po.status === "Pending Approval" && !approveBlock, node: <Button onClick={() => setAction("approve")} data-testid="button-po-approve"><CheckCircle2 className="mr-2 size-4" />Approve</Button> },
@@ -690,7 +702,7 @@ export default function PurchaseOrderPage() {
         <Card className="mt-6"><CardContent className="p-4 text-sm whitespace-pre-wrap"><span className="text-xs text-muted-foreground block mb-1">Notes for the supplier</span>{po.notes}</CardContent></Card>
       )}
 
-      <ActionDialog po={po} action={action} onClose={() => setAction(null)} privileged={privileged} />
+      <ActionDialog po={po} action={action} onClose={() => setAction(null)} privileged={privileged} onDone={(a) => { if (a === "amend") setEditing(true); }} />
       <ReceiveDialog po={po} open={receiving} onClose={() => setReceiving(false)} privileged={privileged} />
       {invoicing && <InvoiceDialog po={po} onClose={() => setInvoicing(false)} />}
       <PoEditorDialog open={editing} onOpenChange={setEditing} po={po} onSaved={() => navigate(`/purchase-orders/${encodeURIComponent(po.id)}`)} />

@@ -27,7 +27,7 @@ import { recordMovementNow, recordStockTake, StockError, ukToday } from "./stock
 import { listPartStock, setPartRoom, removePartRoom, RoomError } from "./stock/rooms";
 import {
   PoError, listPos, getPo, createPo, updateDraft, runAction, receiveGoods, addInvoice, deleteInvoice, listInvoices,
-  reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom,
+  reorderSuggestions, createFromReorder, onOrderByPart, onOrderByPartRoom, addLines,
 } from "./purchasing/po";
 import { quoteRate } from "./purchasing/rates";
 import { db } from "./db";
@@ -805,7 +805,7 @@ export async function registerRoutes(
     if (!data) return;
     res.json(await updateDraft(companyOf(req), String(req.params.id), data, poActor(req)));
   }));
-  const PO_ACTIONS = new Set(["submit", "withdraw", "approve", "reject", "recall", "send", "close", "cancel", "invoiced", "reopenInvoicing"]);
+  const PO_ACTIONS = new Set(["submit", "withdraw", "approve", "reject", "recall", "amend", "send", "close", "cancel", "invoiced", "reopenInvoicing"]);
   app.get("/api/supplier-invoices", async (req, res) => {
     res.json(await listInvoices(companyOf(req)));
   });
@@ -820,6 +820,11 @@ export async function registerRoutes(
       const data = parseBody(goodsReceiptSchema, req, res);
       if (!data) return;
       return res.json(await receiveGoods(companyOf(req), String(req.params.id), data, poActor(req)));
+    }
+    if (action === "add-lines") {
+      const data = parseBody(reorderCreateSchema, req, res);
+      if (!data) return;
+      return res.json(await addLines(companyOf(req), String(req.params.id), data.items, poActor(req)));
     }
     if (action === "invoices") {
       const data = parseBody(supplierInvoiceSchema, req, res);

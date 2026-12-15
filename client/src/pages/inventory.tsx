@@ -2,6 +2,7 @@ import Layout from "@/components/Layout";
 import { matchesSearch, useSearchParam, useUrlFilter } from "@/lib/search";
 import { useInventory, useSuppliers, useAssets, useTransactions, useBins, useStoreRooms, useJobs, useCreateMutation, useUpdateMutation, useDeleteMutation, usePartStock, roomsByPart, isPartLow } from "@/hooks/use-data";
 import { StoreRoomPicker } from "@/components/StoreRoomPicker";
+import { StoreRoomFilter } from "@/components/StoreRoomFilter";
 import { PartRoomsDialog, refreshStock } from "@/components/PartRoomsDialog";
 import { PART_UNITS, STOCK_IN_TYPES, STOCK_OUT_TYPES } from "@shared/constants";
 import { 
@@ -135,6 +136,20 @@ export default function Inventory() {
   const { data: partStockRows = [] } = usePartStock();
   const partRooms = roomsByPart(partStockRows);
   const [roomsPart, setRoomsPart] = useState<InventoryItem | null>(null);
+  // Store room filter (null = all): only parts kept in the ticked rooms, with their stock in those rooms.
+  const [roomFilter, setRoomFilter] = useState<string[] | null>(null);
+  const roomOfBin = (binId: string | null) => binsList.find((b) => b.id === binId)?.storeRoomId ?? null;
+  const scoped = (item: InventoryItem) => {
+    const held = partRooms.get(item.id) ?? [];
+    return roomFilter ? held.filter((r) => roomFilter.includes(r.storeRoomId)) : held;
+  };
+  const inRoomFilter = (item: InventoryItem) => {
+    if (!roomFilter) return true;
+    const held = partRooms.get(item.id) ?? [];
+    if (held.length) return held.some((r) => roomFilter.includes(r.storeRoomId));
+    const room = roomOfBin(item.binId);
+    return !!room && roomFilter.includes(room);
+  };
   const { data: jobsData = [] } = useJobs();
 
   const createMutation = useCreateMutation("/api/inventory", ["/api/inventory"]);
@@ -180,7 +195,8 @@ export default function Inventory() {
   };
 
   const filteredInventory = inventoryItems
-    .filter(i => !filterLowStock || isPartLow(i, partRooms.get(i.id)))
+    .filter(i => inRoomFilter(i))
+    .filter(i => !filterLowStock || isPartLow(i, roomFilter ? scoped(i) : partRooms.get(i.id)))
     .filter(i => {
       const bin = binsList.find(b => b.id === i.binId);
       const supplierNames = suppliersList.filter(s => s.id === i.primarySupplierId || s.id === i.secondarySupplierId).map(s => s.name);
@@ -188,7 +204,7 @@ export default function Inventory() {
     });
 
   const totalItems = inventoryItems.reduce((acc, item) => acc + item.stock, 0);
-  const lowStockCount = inventoryItems.filter(i => isPartLow(i, partRooms.get(i.id))).length;
+  const lowStockCount = inventoryItems.filter(i => inRoomFilter(i) && isPartLow(i, roomFilter ? scoped(i) : partRooms.get(i.id))).length;
 
   const handleAddItem = () => {
     if (!newItem.id || !newItem.name || !newItem.category) {
@@ -405,7 +421,7 @@ export default function Inventory() {
         </div>
       </div>
 
-      <div className="flex items-center py-4 gap-2">
+      <div className="flex flex-wrap items-center py-4 gap-2">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
@@ -416,6 +432,10 @@ export default function Inventory() {
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
+        <StoreRoomFilter value={roomFilter} onChange={setRoomFilter} />
+        {roomFilter && (
+          <span className="text-xs text-muted-foreground">Stock shown for the ticked store rooms only.</span>
+        )}
         {filterLowStock && (
           <Button variant="ghost" onClick={() => setFilterLowStock(false)} className="text-sm text-muted-foreground h-9" data-testid="button-clear-filter">
             Clear filter
@@ -442,9 +462,13 @@ export default function Inventory() {
           </TableHeader>
           <TableBody>
             {filteredInventory.map((item) => {
-              const stockPercentage = Math.min((item.stock / (item.minStock * 3)) * 100, 100);
-              const held = partRooms.get(item.id) ?? [];
+              const allHeld = partRooms.get(item.id) ?? [];
+              // With a store room filter, stock and minimum are for the ticked rooms only.
+              const held = roomFilter && allHeld.length ? scoped(item) : allHeld;
+              const viewStock = roomFilter && allHeld.length ? held.reduce((n, r) => n + r.stock, 0) : item.stock;
+              const viewMin = roomFilter && allHeld.length ? held.reduce((n, r) => n + r.minStock, 0) : item.minStock;
               const isLow = isPartLow(item, held);
+              const stockPercentage = Math.min((viewStock / (viewMin * 3)) * 100, 100);
               const isCriticalLeadTime = (item.leadTime || 0) > 3;
               const itemTransactions = transactionsList.filter(t => t.partId === item.id);
               const usedOnAssets = assetsList.filter(a => {
@@ -479,8 +503,8 @@ export default function Inventory() {
                   <TableCell className="w-[180px]">
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs">
-                        <span className="font-medium">{item.stock} {item.unit}</span>
-                        <span className="text-muted-foreground">Min: {item.minStock}</span>
+                        <span className="font-medium">{viewStock} {item.unit}</span>
+                        <span className="text-muted-foreground">Min: {viewMin}</span>
                       </div>
                       {held.length > 1 && (
                         <div className="text-[11px] text-muted-foreground leading-tight">

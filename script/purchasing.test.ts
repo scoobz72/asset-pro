@@ -58,7 +58,13 @@ test("status flow: allowed and refused actions", () => {
   assert.equal(checkTransition("Approved", "recall"), null);
   assert.match(checkTransition("Awaiting Delivery", "recall")!, /already been sent/);
   assert.match(checkTransition("Partial Delivery", "recall")!, /already been sent/);
-  assert.match(checkTransition("Pending Approval", "edit")!, /can't be edited/);
+  // Editable until approved; after that only by amending (back to Draft, approved again).
+  assert.equal(checkTransition("Pending Approval", "edit"), null);
+  assert.match(checkTransition("Approved", "edit")!, /Use Amend/);
+  assert.equal(checkTransition("Approved", "amend"), null);
+  assert.equal(checkTransition("Awaiting Delivery", "amend"), null);
+  assert.match(checkTransition("Partial Delivery", "amend")!, /already been delivered/);
+  assert.match(checkTransition("Draft", "amend")!, /can't be amended/);
   assert.match(checkTransition("Fully Delivered", "cancel")!, /can't be cancelled/);
   assert.equal(checkTransition("Awaiting Delivery", "receive"), null);
   assert.match(checkTransition("Approved", "receive")!, /can't be received/);

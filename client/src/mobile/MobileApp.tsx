@@ -1,4 +1,5 @@
 import { Route, Switch } from "wouter";
+import { StoresList, StoreRoomPage } from "./Stores";
 import Today from "./Today";
 import MobileJob from "./Job";
 import Scan from "./Scan";
@@ -21,6 +22,8 @@ export default function MobileApp() {
       <Route path="/m/scan" component={Scan} />
       <Route path="/m/asset/:id" component={MobileAsset} />
       <Route path="/m/stock" component={StockList} />
+      <Route path="/m/stores" component={StoresList} />
+      <Route path="/m/stores/:id" component={StoreRoomPage} />
       <Route path="/m/part/:id" component={PartPage} />
       <Route path="/m/bin/:id" component={BinPage} />
       <Route path="/m/report" component={ReportFault} />

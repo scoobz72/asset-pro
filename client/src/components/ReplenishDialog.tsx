@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSuppliers, type PartStockRow } from "@/hooks/use-data";
+import { useCurrentUser } from "@/hooks/use-auth";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { errorMessage, invalidatePurchasing } from "@/components/po";
@@ -34,11 +36,21 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
   const suppliers = suppliersData as Supplier[];
   const { data: onOrder = {} } = useQuery<Record<string, number>>({ queryKey: ["/api/purchasing/on-order-rooms"], enabled: open, staleTime: 0 });
   const [qty, setQty] = useState<Record<string, string>>({});
+  // Where each supplier's lines go: "new" (a new draft PO) or an existing PO id.
+  const [dest, setDest] = useState<Record<string, string>>({});
+  const { data: me } = useCurrentUser();
+  const { data: posData = [] } = useQuery<{ id: string; supplierId: string | null; status: string; createdById: number | null; total: string | null; currency: string; items: number | null }[]>({
+    queryKey: ["/api/purchase-orders"], enabled: open,
+  });
+  /** That supplier's POs: you can add to your own that aren't approved; the rest are listed greyed out. */
+  const posFor = (supplierId: string) => posData
+    .filter((p) => p.supplierId === supplierId && ["Draft", "Rejected", "Pending Approval", "Approved"].includes(p.status))
+    .map((p) => ({ ...p, open: p.status !== "Approved" && p.createdById === me?.id }));
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<string[] | null>(null);
   const keyOf = (r: PartStockRow) => `${r.partId}@${r.storeRoomId}`;
 
-  useEffect(() => { if (open) { setQty({}); setCreated(null); } }, [open]);
+  useEffect(() => { if (open) { setQty({}); setCreated(null); setDest({}); } }, [open]);
 
   const groups = useMemo(() => {
     const m = new Map<string, { supplier: Supplier | null; lines: ReplenishLine[] }>();
@@ -63,13 +75,29 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
   const create = async () => {
     setSaving(true);
     try {
-      const items = toOrder.map((l) => ({ partId: l.row.partId, storeRoomId: l.row.storeRoomId, quantity: qtyOf(l) }));
-      const res = await apiRequest("POST", "/api/purchasing/reorder", { items });
-      const { created: ids } = await res.json() as { created: string[] };
+      const item = (l: ReplenishLine) => ({ partId: l.row.partId, storeRoomId: l.row.storeRoomId, quantity: qtyOf(l) });
+      const ids: string[] = [];
+      // Lines for suppliers going onto an existing PO are added to it; the rest become new drafts (one per supplier).
+      const fresh: ReplenishLine[] = [];
+      for (const g of groups) {
+        if (!g.supplier) continue;
+        const gl = g.lines.filter((l) => qtyOf(l) > 0);
+        if (!gl.length) continue;
+        const target = dest[g.supplier.id] ?? "new";
+        if (target === "new") fresh.push(...gl);
+        else {
+          await apiRequest("POST", `/api/purchase-orders/${encodeURIComponent(target)}/add-lines`, { items: gl.map(item) });
+          ids.push(target);
+        }
+      }
+      if (fresh.length) {
+        const res = await apiRequest("POST", "/api/purchasing/reorder", { items: fresh.map(item) });
+        ids.push(...((await res.json()) as { created: string[] }).created);
+      }
       invalidatePurchasing();
       setCreated(ids);
       onCreated();
-      toast({ title: `${ids.length} draft PO${ids.length === 1 ? "" : "s"} created`, description: ids.join(", ") });
+      toast({ title: `${ids.length} PO${ids.length === 1 ? "" : "s"} updated or created`, description: ids.join(", ") });
     } catch (err) {
       toast({ title: "Couldn't create the POs", description: errorMessage(err), variant: "destructive" });
     } finally {
@@ -81,16 +109,16 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[900px] max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><ShoppingCart className="size-5" /> {created ? "Draft POs created" : `Replenish ${lines.length} item${lines.length === 1 ? "" : "s"}`}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><ShoppingCart className="size-5" /> {created ? "POs ready" : `Replenish ${lines.length} item${lines.length === 1 ? "" : "s"}`}</DialogTitle>
           <DialogDescription>
-            One draft PO per supplier, whichever store rooms the items are for. Each line says which store room it restocks,
-            so the delivery is booked into the right place. Check the quantities, then create the drafts to review and send.
+            One PO per supplier, whichever store rooms the items are for: a new draft, or added to one of that supplier's POs
+            that isn't approved yet. Each line says which store room it restocks, so the delivery is booked into the right place.
           </DialogDescription>
         </DialogHeader>
 
         {created ? (
           <div className="py-6 text-center space-y-3">
-            <p className="font-semibold">{created.length} draft PO{created.length === 1 ? "" : "s"} created</p>
+            <p className="font-semibold">{created.length} PO{created.length === 1 ? "" : "s"} ready</p>
             <div className="flex flex-wrap justify-center gap-2">
               {created.map((id) => (
                 <Link key={id} href={`/purchase-orders/${encodeURIComponent(id)}`}>
@@ -98,7 +126,7 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
                 </Link>
               ))}
             </div>
-            <p className="text-sm text-muted-foreground">Open each to check prices and send it for approval.</p>
+            <p className="text-sm text-muted-foreground">Open each to check prices, then submit it for approval. A PO already awaiting approval stays with the approver, showing the added lines.</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -106,7 +134,19 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
               <div key={supplier?.id ?? "none"} className="rounded-lg border overflow-hidden">
                 <div className={`px-3 py-2 text-sm font-semibold flex justify-between gap-3 ${supplier ? "bg-muted/50" : "bg-amber-50 text-amber-900"}`}>
                   <span>{supplier ? `${supplier.name}${supplier.currency ? ` · ${supplier.currency}` : ""}` : "No primary supplier – can't be ordered here"}</span>
-                  {supplier && <span className="font-normal text-muted-foreground">PO {groups.filter((g) => g.supplier).indexOf(groups.find((g) => g.supplier?.id === supplier.id)!) + 1} of {groups.filter((g) => g.supplier).length}</span>}
+                  {supplier && (
+                    <Select value={dest[supplier.id] ?? "new"} onValueChange={(v) => setDest((x) => ({ ...x, [supplier.id]: v }))}>
+                      <SelectTrigger className="h-8 w-64 bg-card font-normal" aria-label={`Where ${supplier.name} lines go`} data-testid={`select-dest-${supplier.id}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="new">New draft PO</SelectItem>
+                        {posFor(supplier.id).map((p) => (
+                          <SelectItem key={p.id} value={p.id} disabled={!p.open}>
+                            Add to {p.id} · {p.status}{p.status === "Approved" ? " (amend first)" : !p.open ? " (not yours)" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
                 <Table>
                   <TableHeader>
@@ -162,7 +202,11 @@ export function ReplenishDialog({ open, onOpenChange, lines, onCreated }: {
           {!created && (
             <Button onClick={create} disabled={saving || toOrder.length === 0} data-testid="button-create-replenish-pos">
               {saving ? <Loader2 className="animate-spin" /> : <ShoppingCart />}
-              Create {groups.filter((g) => g.supplier && g.lines.some((l) => qtyOf(l) > 0)).length} draft PO{groups.filter((g) => g.supplier && g.lines.some((l) => qtyOf(l) > 0)).length === 1 ? "" : "s"}
+              {(() => {
+                const n = groups.filter((g) => g.supplier && g.lines.some((l) => qtyOf(l) > 0)).length;
+                const adding = groups.filter((g) => g.supplier && (dest[g.supplier.id] ?? "new") !== "new" && g.lines.some((l) => qtyOf(l) > 0)).length;
+                return adding === 0 ? `Create ${n} draft PO${n === 1 ? "" : "s"}` : adding === n ? `Add to ${n} PO${n === 1 ? "" : "s"}` : `Create / add to ${n} POs`;
+              })()}
             </Button>
           )}
         </DialogFooter>
