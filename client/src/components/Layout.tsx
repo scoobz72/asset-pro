@@ -183,7 +183,7 @@ function usePageBand(location: string) {
   return { contentRef, bandHeight };
 }
 
-/** Navy sidebar (style C): CMMSHub brand, the customer's logo and name, then the menu in white (orange marker and icon on the current page). */
+/** White sidebar (style C): CMMSHub brand, the customer's logo and name, then the menu (orange-tinted current page with an orange marker). */
 function SidebarContent({ navigation, location, companyName, onNavigate }: {
   navigation: NavItem[]; location: string; companyName: string; onNavigate?: () => void;
 }) {
@@ -192,21 +192,21 @@ function SidebarContent({ navigation, location, companyName, onNavigate }: {
     "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors",
     "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
     active
-      ? "bg-[#F28C28]/15 text-white font-semibold shadow-[inset_3px_0_0_#F28C28]"
-      : "text-sidebar-foreground font-medium hover:bg-white/[0.08] hover:text-white",
+      ? "bg-[#FFF3E6] text-[#1E2B5F] font-semibold shadow-[inset_3px_0_0_#F28C28] dark:bg-brand/15 dark:text-white"
+      : "text-sidebar-foreground font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
   );
-  const iconCls = (active: boolean) => cn("size-[18px] shrink-0", active ? "text-brand" : "text-sidebar-foreground/70 group-hover:text-white");
+  const iconCls = (active: boolean) => cn("size-[18px] shrink-0", active ? "text-brand" : "text-muted-foreground group-hover:text-sidebar-accent-foreground");
   return (
     <>
       <div className="px-5 pt-5 pb-4 flex items-center gap-2.5">
-        <LogoMark className="size-8 text-white" />
-        <span className="text-lg font-extrabold tracking-tight text-white" aria-label="CMMSHub">CMMS<span className="text-brand">HUB</span></span>
+        <LogoMark className="size-8 text-[#1E2B5F] dark:text-white" />
+        <span className="text-lg font-extrabold tracking-tight text-[#1E2B5F] dark:text-white" aria-label="CMMSHub">CMMS<span className="text-brand">HUB</span></span>
       </div>
-      <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-white/[0.08] p-2.5" data-testid="sidebar-company">
-        <CompanyLogo className="size-10" />
+      <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-muted p-2.5" data-testid="sidebar-company">
+        <CompanyLogo className="size-10 shadow-sm" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-white">{companyName}</p>
-          <p className="text-[11px] text-sidebar-foreground/75">Maintenance</p>
+          <p className="truncate text-sm font-semibold text-foreground">{companyName}</p>
+          <p className="text-[11px] text-muted-foreground">Maintenance</p>
         </div>
       </div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2 space-y-0.5">

@@ -55,11 +55,11 @@ export function CompanyBranding() {
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-      <div className="flex items-center gap-4 rounded-xl bg-sidebar p-3 pr-5">
-        <CompanyLogo className="size-14" />
+      <div className="flex items-center gap-4 rounded-xl bg-muted p-3 pr-5">
+        <CompanyLogo className="size-14 shadow-sm" />
         <div>
-          <p className="text-sm font-semibold text-white">{me?.companyName}</p>
-          <p className="text-xs text-white/70">How it looks in the menu</p>
+          <p className="text-sm font-semibold text-foreground">{me?.companyName}</p>
+          <p className="text-xs text-muted-foreground">How it looks in the menu</p>
         </div>
       </div>
       <div className="space-y-2">
