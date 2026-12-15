@@ -7,8 +7,8 @@
  * - HTML: one standalone file with the app's styles inside, so it opens anywhere and keeps
  *   charts sharp and text selectable.
  * - JPG: the copy is drawn into an image (SVG foreignObject → canvas) at double resolution.
- * - PDF: that image is cut into A4 pages (breaking on blank rows where it can) and written
- *   as a real PDF file, one JPEG per page.
+ * - PDF: that image is cut into A4 pages (landscape for wide reports, breaking between lines
+ *   of text) and written as a real PDF file, one JPEG per page.
  */
 
 export type ReportFormat = "html" | "pdf" | "jpg";
@@ -71,8 +71,28 @@ const footerHtml = (width: number) =>
 
 /** Copies the report as it would print, into an off-screen light-themed box sized like the original. */
 async function buildCopy(el: HTMLElement, o: Options) {
-  const width = Math.max(480, Math.round(el.getBoundingClientRect().width));
   const copy = el.cloneNode(true) as HTMLElement;
+
+  // Scrolling areas (wide tables, tall lists) are opened up so every column and row is in the
+  // download, and the page is widened by however much the widest one was hiding.
+  let extraWidth = 0;
+  const origAll = el.querySelectorAll<HTMLElement>("*");
+  const copyAll = copy.querySelectorAll<HTMLElement>("*");
+  origAll.forEach((o, i) => {
+    const c = copyAll[i];
+    if (!c) return;
+    const st = getComputedStyle(o);
+    if (/(auto|scroll|hidden)/.test(st.overflowX) && o.scrollWidth > o.clientWidth + 1) {
+      extraWidth = Math.max(extraWidth, o.scrollWidth - o.clientWidth);
+      c.style.overflowX = "visible";
+    }
+    if (/(auto|scroll)/.test(st.overflowY) && o.scrollHeight > o.clientHeight + 1) {
+      c.style.overflowY = "visible";
+      c.style.maxHeight = "none";
+      c.style.height = "auto";
+    }
+  });
+  const width = Math.max(480, Math.round(el.getBoundingClientRect().width + extraWidth));
 
   copy.querySelectorAll(".print\\:hidden, [data-export-hide]").forEach((n) => n.remove());
   copy.querySelectorAll<HTMLElement>("[class*='print:block'], [class*='print:flex'], [class*='print:grid'], [class*='print:table']").forEach((n) => {
@@ -120,10 +140,43 @@ async function buildCopy(el: HTMLElement, o: Options) {
   return { box, width: width + 48, height: Math.ceil(box.scrollHeight) };
 }
 
+/**
+ * Only the CSS rules the copied report uses (plus variables, fonts and the like), so the image
+ * stays small. Selectors are tested with their :hover/::before parts taken off.
+ */
+function usedCss(box: HTMLElement) {
+  const keep: string[] = [];
+  const matches = (selector: string) => selector.split(",").some((part) => {
+    // Escaped colons belong to class names (e.g. .hover\:bg-muted, .\[\&\>svg\]\:size-4); leave those.
+    const plain = part.replace(/(?<!\\)::?[a-zA-Z-]+(\([^)]*\))?/g, "").trim();
+    if (!plain || plain === "*" || /^(:root|html|body)$/.test(plain)) return true;
+    try { return box.matches(plain) || !!box.querySelector(plain); } catch { return true; }
+  });
+  const walk = (rules: CSSRuleList): string => {
+    const out: string[] = [];
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        if (matches(rule.selectorText)) out.push(rule.cssText);
+      } else if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules && (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule || (typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule))) {
+        const inner = walk((rule as CSSGroupingRule).cssRules);
+        if (inner) out.push(rule.cssText.slice(0, rule.cssText.indexOf("{") + 1) + inner + "}");
+      } else if (!(rule instanceof CSSImportRule) && !(rule instanceof CSSFontFaceRule)) {
+        out.push(rule.cssText); // @property, @keyframes, @layer order, etc.
+      }
+    }
+    return out.join("\n");
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try { keep.push(walk(sheet.cssRules)); } catch { /* another site's sheet (web fonts) */ }
+  }
+  return keep.join("\n");
+}
+
 async function toCanvas(box: HTMLElement, width: number, height: number) {
-  const { css } = collectCss();
+  const css = usedCss(box) + "\n.cmmshub-export{position:static !important;left:0 !important}";
   const xhtml = new XMLSerializer().serializeToString(box);
-  const style = `<style xmlns="http://www.w3.org/1999/xhtml">${css.replace(/<\/style/gi, "<\\/style")}\n.cmmshub-export{position:static !important;left:0 !important}</style>`;
+  // CDATA: the app's class names put "&" and ">" in selectors (e.g. [&>svg]), which break XML otherwise.
+  const style = `<style xmlns="http://www.w3.org/1999/xhtml"><![CDATA[\n${css.replace(/\]\]>/g, "]] >")}\n]]></style>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="100%" height="100%">${style}${xhtml}</foreignObject></svg>`;
   const img = new Image();
   img.decoding = "sync";
@@ -171,8 +224,8 @@ function cutRow(ctx: CanvasRenderingContext2D, width: number, start: number, end
 }
 
 /** A minimal PDF: one A4 page per JPEG, each scaled to the page width inside the margins. */
-async function jpegsToPdf(pages: { jpeg: Uint8Array; w: number; h: number }[]) {
-  const PAGE_W = 595.28, PAGE_H = 841.89, M = 28;
+async function jpegsToPdf(pages: { jpeg: Uint8Array; w: number; h: number }[], landscape: boolean) {
+  const PAGE_W = landscape ? 841.89 : 595.28, PAGE_H = landscape ? 595.28 : 841.89, M = 28;
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
@@ -206,9 +259,13 @@ async function jpegsToPdf(pages: { jpeg: Uint8Array; w: number; h: number }[]) {
   return new Blob(chunks as BlobPart[], { type: "application/pdf" });
 }
 
-async function canvasToPdf(canvas: HTMLCanvasElement) {
+/** Reports wider than this (CSS px) go on landscape pages so their text stays readable. */
+const LANDSCAPE_FROM_PX = 1000;
+
+async function canvasToPdf(canvas: HTMLCanvasElement, cssWidth: number) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const PAGE_RATIO = (841.89 - 56) / (595.28 - 56); // printable height ÷ width
+  const landscape = cssWidth > LANDSCAPE_FROM_PX;
+  const PAGE_RATIO = landscape ? (595.28 - 56) / (841.89 - 56) : (841.89 - 56) / (595.28 - 56); // printable height ÷ width
   const sliceH = Math.floor(canvas.width * PAGE_RATIO);
   const pages: { jpeg: Uint8Array; w: number; h: number }[] = [];
   let y = 0;
@@ -222,7 +279,7 @@ async function canvasToPdf(canvas: HTMLCanvasElement) {
     pages.push({ jpeg: new Uint8Array(await (await canvasJpeg(page, 0.88)).arrayBuffer()), w: page.width, h });
     y = end;
   }
-  return jpegsToPdf(pages);
+  return jpegsToPdf(pages, landscape);
 }
 
 function standaloneHtml(box: HTMLElement, o: Options) {
@@ -261,7 +318,7 @@ export async function downloadReport(el: HTMLElement, format: ReportFormat, o: O
     if (format === "jpg") {
       download(await canvasJpeg(canvas, 0.92), reportFileName(o.title, "jpg"));
     } else {
-      download(await canvasToPdf(canvas), reportFileName(o.title, "pdf"));
+      download(await canvasToPdf(canvas, width), reportFileName(o.title, "pdf"));
     }
   } finally {
     box.remove();
